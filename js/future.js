@@ -318,6 +318,14 @@ async function runFuturePlay() {
     sub.hidden = true;
     await wait(300);
 
+    // ②-1 늘어난 생물 (이미 있던 남방계 생물지표종)
+    const upNames = f.species.filter((s) => s.status === 'increased').map((s) => s.name);
+    if (upNames.length) {
+        await line(`🌴 따뜻한 곳에 사는 ${nameList(upNames, '은', '는')} 오히려 늘어났습니다`, 2300);
+        sub.hidden = true;
+        await wait(200);
+    }
+
     // ③ 새로 온 생물
     if (f.newcomers.length) {
         stage.newcomers = true;

@@ -411,6 +411,9 @@ function buildFuture(input) {
         const base = { rec: r, cover, fac, facKey: fac >= 0 ? built[fac].key : null };
         if (cover >= COVER_LOST_AT || (cover > 0 && r.shape === 'point')) return { ...base, cover: 1, fate: 'habitat' };
         const partial = cover > 0; // 일부 남음: 덮이지 않은 부분이 다음 단계(기온)를 거침
+        // 남방계 기후변화 생물지표종(따뜻한 곳에 사는 종)이 이미 우리 지도에 있으면: 기온이 오르면 늘어날 것으로 봄
+        // (기온으로 판단하지 않음. 관찰 기록이 한 계절에 몰려 있어 '더 좋아짐'은 데이터로 알 수 없으므로 국가 지정 목록을 근거로 함)
+        if (isSouthernIndicator(r.name, r.sci)) return { ...base, partial, fate: 'up', southern: true };
         let T = hasLoc(r) ? localTempAt(grid, r.lat, r.lon, r.doy) : NaN;
         if (!isNum(T) && hasTemp(r)) T = r.tavg;
         if (!isNum(T)) return { ...base, partial, fate: 'unknown' };
@@ -445,6 +448,14 @@ function buildFuture(input) {
 
     const newcomers = findNewcomers(study, all, bySpecies, grid, dT, center, radiusM, habitatPts, built, proj, rng);
     return summarize({ center, radiusM, facilities, items, groups, fates, newcomers, dT, heatIsland, builtArea, greenArea, circleArea, lostCells, habitatCells: habitatPts.length });
+}
+
+// 남방계 기후변화 생물지표종인가 (config.js의 SOUTHERN_CANDIDATES: 이름 또는 학명)
+function isSouthernIndicator(name, sci) {
+    if (typeof SOUTHERN_CANDIDATES === 'undefined') return false;
+    const n = String(name || '').trim();
+    const sc = String(sci || '').trim().toLowerCase();
+    return SOUTHERN_CANDIDATES.some(([cn, csci]) => cn === n || (sc && csci && csci.toLowerCase() === sc));
 }
 
 // 우리 학교에는 없고, 같은 계절에 우리보다 따뜻한 날·곳에서만 관찰된 종 가운데 미래 기온이 그 범위에 드는 종
@@ -525,7 +536,8 @@ function summarize(ctx) {
     });
     const species = [...speciesMap.values()];
     species.forEach((s) => {
-        s.status = s.future === 0 ? 'gone' : s.future < s.now || s.partial > 0 ? 'declined' : 'survived';
+        // 늘어남: 남방계 생물지표종이 서식지를 다 잃지 않았을 때 (fate 'up')
+        s.status = s.future === 0 ? 'gone' : s.fates.up ? 'increased' : s.future < s.now || s.partial > 0 ? 'declined' : 'survived';
         s.indicator = typeof isClimateIndicator === 'function' && isClimateIndicator(s.name, s.sci);
     });
     newcomers.forEach((n) => (n.indicator = typeof isClimateIndicator === 'function' && isClimateIndicator(n.name, n.sci)));
@@ -591,6 +603,7 @@ function summarize(ctx) {
             gone: species.filter((s) => s.status === 'gone').length,
             declined: species.filter((s) => s.status === 'declined').length,
             survived: species.filter((s) => s.status === 'survived').length,
+            increased: species.filter((s) => s.status === 'increased').length,
             newcomers: newcomers.length,
             lostHabitat: fates.filter((f) => f.fate === 'habitat').length,
             lostHeat: fates.filter((f) => f.fate === 'heat').length,

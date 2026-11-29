@@ -68,7 +68,7 @@ function indicatorSummary(f) {
     if (!here.length && !comers.length) return '<p class="muted small">우리 기록에는 국가 기후변화 생물지표종(100종)이 없어요.</p>';
     const by = (st) => here.filter((s) => s.status === st).length;
     return `<p class="ind-summary">🌡️ 우리 기록 속 <b>국가 기후변화 생물지표종 ${here.length}종</b>
-        — 사라짐 ${by('gone')} · 줄어듦 ${by('declined')} · 남음 ${by('survived')}${comers.length ? ` · 새로 옴 ${comers.length}` : ''}</p>`;
+        — 사라짐 ${by('gone')} · 줄어듦 ${by('declined')} · 남음 ${by('survived')}${by('increased') ? ` · 늘어남 ${by('increased')}` : ''}${comers.length ? ` · 새로 옴 ${comers.length}` : ''}</p>`;
 }
 
 // (가) 작은 지도 두 개 (같은 축척)
@@ -148,6 +148,7 @@ function renderSpeciesLists(f) {
         gone: { label: '사라진 종', items: f.species.filter((s) => s.status === 'gone').sort(byRecords) },
         declined: { label: '줄어든 종', items: f.species.filter((s) => s.status === 'declined').sort(byRecords) },
         survived: { label: '남은 종', items: f.species.filter((s) => s.status === 'survived').sort(byRecords) },
+        increased: { label: '늘어난 종', items: f.species.filter((s) => s.status === 'increased').sort(byRecords) },
         new: { label: '새로 온 종', items: f.newcomers },
     };
     const PAGE = 12;
@@ -184,7 +185,9 @@ function renderSpeciesLists(f) {
 function speciesCard(s, kind) {
     const pic = s.imageUrl ? `<img src="${esc(s.imageUrl)}" alt="" loading="lazy">` : `<span class="sp-emoji">${typeEmoji(s.type)}</span>`;
     let lines = '';
-    if (kind === 'new' && s.fromList) {
+    if (kind === 'increased') {
+        lines = `<li>기록 ${s.now}건${s.future < s.now ? ` (시설 자리 ${s.now - s.future}건은 사라짐)` : ''}</li><li>남방계 기후변화 생물지표종: 따뜻한 곳에 사는 생물이라 기온이 오르면 늘어날 것으로 예상됨</li>`;
+    } else if (kind === 'new' && s.fromList) {
         lines = '<li>지금은 주로 남부 지방에 사는 생물</li><li>기온이 오르면 북쪽으로 퍼질 것으로 예상됨</li>';
     } else if (kind === 'new') {
         lines = `<li>다른 지역에서 ${s.month}월 무렵 관찰</li><li>그때 기온 ${fmt1(s.lo)}~${fmt1(s.hi)}℃ (기록 ${s.refs}건)</li>`;

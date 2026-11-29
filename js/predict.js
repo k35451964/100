@@ -13,7 +13,7 @@ const GUESS = [
     ['declined', '줄어들 것'],
     ['survived', '남을 것'],
 ];
-const STATUS_LABEL = { gone: '사라짐', declined: '줄어듦', survived: '남음' };
+const STATUS_LABEL = { gone: '사라짐', declined: '줄어듦', survived: '남음', increased: '늘어남' };
 const guessLabel = (g) => (GUESS.find(([k]) => k === g) || [, ''])[1];
 
 function parseEntry(e) {
@@ -102,8 +102,8 @@ function predictRefresh() {
     html += predictBoardHtml({ revealed: showResult });
     if (showResult && APP.future) {
         const by = (st) => APP.future.species.filter((s) => s.status === st).length;
-        html += `<p class="muted small">✔ 사라짐 · △ 줄어듦(사라지지는 않음) · ✘ 남음</p>`;
-        html += `<p class="pred-actual">실제 결과: 사라짐 <b>${by('gone')}종</b> · 줄어듦 <b>${by('declined')}종</b> · 남음 <b>${by('survived')}종</b> · 새로 옴 <b>${APP.future.newcomers.length}종</b></p>`;
+        html += `<p class="muted small">✔ 사라짐 · △ 줄어듦(사라지지는 않음) · ✘ 남음·늘어남</p>`;
+        html += `<p class="pred-actual">실제 결과: 사라짐 <b>${by('gone')}종</b> · 줄어듦 <b>${by('declined')}종</b> · 남음 <b>${by('survived')}종</b> · 늘어남 <b>${by('increased')}종</b> · 새로 옴 <b>${APP.future.newcomers.length}종</b></p>`;
         html += `<div class="row-end"><button type="button" class="btn" data-page="pred">← 조별 예측</button></div>`;
     } else if (revealed) {
         html += `<div class="row-end"><button type="button" class="btn btn-primary btn-lg" data-page="result">결과 보기 →</button></div>`;
@@ -246,7 +246,7 @@ function predictCompareHtml() {
     if (team && !predictionOf(team)) return '';
     return `<section class="cmp-sec"><h3>🔮 ${team ? '우리 조' : '조별'} 예측은 맞았을까?</h3>
         ${predictBoardHtml({ revealed: true, onlyTeam: team, compact: true })}
-        <p class="muted small">✔ 사라짐 · △ 줄어듦(사라지지는 않음) · ✘ 남음. 예측과 다른 생물은 왜 달랐을까요? 서식지가 덮였는지, 일부만 덮였는지, 견딘 기온 범위를 넘었는지 아래에서 찾아보세요.</p></section>`;
+        <p class="muted small">✔ 사라짐 · △ 줄어듦(사라지지는 않음) · ✘ 남음·늘어남. 예측과 다른 생물은 왜 달랐을까요? 서식지가 덮였는지, 일부만 덮였는지, 견딘 기온 범위를 넘었는지 아래에서 찾아보세요.</p></section>`;
 }
 
 // 지도 화면의 [🔮 예측] 버튼 글자·강조
