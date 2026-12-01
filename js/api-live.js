@@ -133,7 +133,7 @@ const LiveAPI = (() => {
             return must(await db.from('classroom_posters').select('*').eq('classroom_id', classroomId).order('team'));
         },
         // file 이 있으면 새 사진을 올리고 예전 사진은 지움
-        async savePoster(classroomId, team, { title, headline = '', description, file, old }) {
+        async savePoster(classroomId, team, { title, headline = '', description, prompt = '', file, old }) {
             let image_url = old ? old.image_url : '';
             let image_path = old ? old.image_path : null;
             if (file) {
@@ -144,22 +144,64 @@ const LiveAPI = (() => {
                 if (image_path) await db.storage.from('classroom-posters').remove([image_path]);
                 image_path = path;
             }
-            const row = { classroom_id: classroomId, team, title, headline, description, image_url, image_path, updated_at: new Date().toISOString() };
+            const row = { classroom_id: classroomId, team, title, headline, description, prompt, image_url, image_path, updated_at: new Date().toISOString() };
             const up = (r) => db.from('classroom_posters').upsert(r, { onConflict: 'classroom_id,team' }).select().single();
             let res = await up(row);
-            // supabase/100_update_3.sql 을 아직 실행하지 않아 제목(headline) 칸이 없을 때: 제목만 빼고 저장
-            if (res.error && /headline/.test(res.error.message || '')) {
-                console.warn('포스터 제목 칸이 없어요. supabase/100_update_3.sql 을 실행하세요.');
-                const { headline: _drop, ...rest } = row;
-                res = await up(rest);
-                if (!res.error) return { ...res.data, _noHeadline: true };
+            // 아직 SQL 을 실행하지 않아 제목(headline, 업데이트 3)·프롬프트(prompt, 업데이트 4) 칸이 없을 때: 그 칸만 빼고 저장
+            const missing = [];
+            while (res.error && /headline|prompt/.test(res.error.message || '') && missing.length < 2) {
+                const col = /prompt/.test(res.error.message) ? 'prompt' : 'headline';
+                if (missing.includes(col)) break;
+                missing.push(col);
+                console.warn(`포스터 ${col} 칸이 없어요. supabase/100_update_${col === 'prompt' ? 4 : 3}.sql 을 실행하세요.`);
+                delete row[col];
+                res = await up(row);
             }
+            if (!res.error && missing.length) return { ...res.data, _missing: missing };
             return must(res);
         },
         async deletePoster(poster) {
             if (poster.image_path) await db.storage.from('classroom-posters').remove([poster.image_path]);
             must(await db.from('classroom_posters').delete().eq('id', poster.id));
         },
+        // ----- 포스터 피드백 (생태지도 닉네임과 함께) -----
+        async feedback(classroomId) {
+            const { data, error } = await db.from('poster_feedback').select('id, poster_id, author_id, nickname, team, body, created_at').eq('classroom_id', classroomId).order('id');
+            if (error) {
+                console.warn('피드백 표를 읽지 못했어요 (supabase/100_update_4.sql):', error.message || error);
+                return null;
+            }
+            return data;
+        },
+        async addFeedback(classroomId, posterId, body) {
+            must(await db.from('poster_feedback').insert({ classroom_id: classroomId, poster_id: posterId, body }));
+        },
+        async deleteFeedback(id) {
+            must(await db.from('poster_feedback').delete().eq('id', id));
+        },
+
+        // ----- 조사 노트 · 인과 사슬 · 조 대표 -----
+        async notes(classroomId) {
+            const { data, error } = await db.from('classroom_notes').select('user_id, nickname, team, factor, note, chain, updated_at').eq('classroom_id', classroomId).order('updated_at');
+            if (error) {
+                console.warn('조사 노트 표를 읽지 못했어요 (supabase/100_update_4.sql):', error.message || error);
+                return null;
+            }
+            return data;
+        },
+        async saveNote(classroomId, userId, { factor, note, chain }) {
+            must(await db.from('classroom_notes').upsert({ classroom_id: classroomId, user_id: userId, factor, note, chain }, { onConflict: 'classroom_id,user_id' }));
+        },
+        async reps(classroomId) {
+            const { data, error } = await db.from('classroom_reps').select('team, user_id').eq('classroom_id', classroomId);
+            if (error) return [];
+            return data;
+        },
+        async setRep(classroomId, team, userId) {
+            if (!userId) must(await db.from('classroom_reps').delete().eq('classroom_id', classroomId).eq('team', team));
+            else must(await db.from('classroom_reps').upsert({ classroom_id: classroomId, team, user_id: userId, updated_at: new Date().toISOString() }, { onConflict: 'classroom_id,team' }));
+        },
+
         async myRatings(posterIds) {
             if (!posterIds.length) return [];
             return must(await db.from('poster_ratings').select('poster_id, aesthetic, creativity, solving').in('poster_id', posterIds));
@@ -172,7 +214,7 @@ const LiveAPI = (() => {
         },
 
         // ----- 실시간 -----
-        subscribe(classroomId, { onClassroom, onKeywords, onPosters, onMembers, onPredictions }) {
+        subscribe(classroomId, { onClassroom, onKeywords, onPosters, onMembers, onPredictions, onNotes, onFeedback }) {
             const ch = db
                 .channel(`classroom-${classroomId}`)
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'classrooms', filter: `id=eq.${classroomId}` }, (p) => onClassroom && onClassroom(p))
@@ -181,6 +223,9 @@ const LiveAPI = (() => {
                 // 조 배정 (학생은 RLS 때문에 자기 줄의 바뀜만 받음)
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'classroom_members', filter: `classroom_id=eq.${classroomId}` }, (p) => onMembers && onMembers(p))
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'classroom_predictions', filter: `classroom_id=eq.${classroomId}` }, (p) => onPredictions && onPredictions(p))
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'classroom_notes', filter: `classroom_id=eq.${classroomId}` }, (p) => onNotes && onNotes(p))
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'classroom_reps', filter: `classroom_id=eq.${classroomId}` }, (p) => onNotes && onNotes(p))
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'poster_feedback', filter: `classroom_id=eq.${classroomId}` }, (p) => onFeedback && onFeedback(p))
                 .subscribe();
             return () => db.removeChannel(ch);
         },

@@ -1,24 +1,27 @@
 'use strict';
-// 2차시 도입: 조별 예측
-//   미래 보기 전에, 조별로 우리 기록에서 사라질 것 같은 생물 3가지를 고르고 까닭을 적습니다.
-//   미래 지도가 열리면 예측과 결과를 나란히 보여 줍니다: ✔ 사라짐 / △ 줄어듦 / ✘ 남음
-//   (전개 질의응답 ① "예측과 실제는 무엇이 달랐나요?")
-//   저장 형식: species 배열의 각 항목 = '이름::gone' (예전 형식 '이름', '이름::declined|survived' 도 읽음)
+// 조별 예측 (1차시 전개: 생태지도 분석 및 예측)
+//   미래 보기 전에, 조별로 우리 지도의 생물 3종을 골라 아주 먼 미래에 각각 어떻게 될지(사라짐·줄어듦·남음·늘어남)
+//   예측하고 한 줄 근거를 적습니다. 미래 지도가 열리면 잠기고, 2차시 '예측 결과 확인'에서 결과와 비교합니다.
+//     ✔ 일치 / △ 한 단계 차이 (예: 사라짐 ↔ 줄어듦) / ✘ 다름
+//   저장 형식: species 배열의 각 항목 = '이름::변화::근거' (예전 형식 '이름', '이름::gone' 도 읽음)
 
 const PRED_MAX = 3;
 const PRED_SHOW = 20; // 처음에 보여 주는 후보 수 (기록 많은 순), [더 보기]로 늘림
-const PRED = { modal: null, picked: null, reason: null, show: PRED_SHOW, q: '', page: 'pred' }; // picked: Set(이름), page: 미래가 열린 뒤 'pred'(예측만) | 'result'(예측과 결과)
+// picked: Map(이름 → { guess, why }), page: 미래가 열린 뒤 'pred'(예측만) | 'result'(예측과 결과)
+const PRED = { modal: null, picked: null, show: PRED_SHOW, q: '', page: 'pred' };
 const GUESS = [
-    ['gone', '사라질 것'],
-    ['declined', '줄어들 것'],
-    ['survived', '남을 것'],
+    ['gone', '사라짐', '🥀'],
+    ['declined', '줄어듦', '📉'],
+    ['survived', '남음', '🌱'],
+    ['increased', '늘어남', '📈'],
 ];
+const GUESS_ORDER = GUESS.map(([k]) => k);
 const STATUS_LABEL = { gone: '사라짐', declined: '줄어듦', survived: '남음', increased: '늘어남' };
 const guessLabel = (g) => (GUESS.find(([k]) => k === g) || [, ''])[1];
 
 function parseEntry(e) {
-    const [name, guess] = String(e).split('::');
-    return { name, guess: GUESS.some(([k]) => k === guess) ? guess : 'gone' };
+    const [name, guess, ...rest] = String(e).split('::');
+    return { name, guess: GUESS_ORDER.includes(guess) ? guess : 'gone', why: rest.join('::').trim() };
 }
 const entriesOf = (p) => (p && Array.isArray(p.species) ? p.species.map(parseEntry) : []);
 
@@ -39,18 +42,15 @@ function predictCandidates() {
     return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'ko'));
 }
 
-// 예측이 맞았는가: '사라질 것' → 사라짐 ✔ / 줄어듦 △ (방향은 맞음) / 남음 ✘
-// (예전에 '줄어들 것'·'남을 것'으로 저장한 예측은 그대로 같은지 비교)
+// 예측이 맞았는가: 사라짐 → 줄어듦 → 남음 → 늘어남 순서에서 같으면 ✔, 한 칸 차이면 △, 그보다 멀면 ✘
 function predictVerdict({ name, guess }) {
     const s = APP.future && APP.future.species.find((x) => x.name === name);
     if (!s) return { cls: 'unknown', label: '기록 없음', hit: false, half: false };
     const actual = STATUS_LABEL[s.status] || s.status;
-    if (guess === 'gone') {
-        if (s.status === 'gone') return { cls: 'right', label: `✔ ${actual}`, hit: true, half: false };
-        if (s.status === 'declined') return { cls: 'half', label: `△ ${actual}`, hit: false, half: true };
-        return { cls: 'no', label: `✘ ${actual}`, hit: false, half: false };
-    }
-    return s.status === guess ? { cls: 'right', label: `✔ ${actual}`, hit: true, half: false } : { cls: 'no', label: `✘ 실제 ${actual}`, hit: false, half: false };
+    const d = Math.abs(GUESS_ORDER.indexOf(guess) - GUESS_ORDER.indexOf(s.status));
+    if (d === 0) return { cls: 'right', label: `✔ ${actual}`, hit: true, half: false };
+    if (d === 1) return { cls: 'half', label: `△ 실제 ${actual}`, hit: false, half: true };
+    return { cls: 'no', label: `✘ 실제 ${actual}`, hit: false, half: false };
 }
 
 async function openPredict() {
@@ -62,7 +62,6 @@ async function openPredict() {
         onClose: () => {
             PRED.modal = null;
             PRED.picked = null;
-            PRED.reason = null;
             PRED.show = PRED_SHOW;
             PRED.q = '';
             PRED.page = 'pred';
@@ -87,8 +86,7 @@ function predictRefresh() {
     const c = APP.cls;
     const revealed = predictionsRevealed();
     const myTeam = !isTeacher() ? c.myTeam : null;
-    // 쓰던 까닭은 다시 그려도 그대로
-    if ($('pred-reason')) PRED.reason = $('pred-reason').value;
+    keepPredictDrafts(); // 쓰던 근거는 다시 그려도 그대로
     let html = '';
     if (myTeam && !revealed) html += predictEditorHtml(myTeam);
     else if (!isTeacher() && !myTeam) html += '<p class="muted">조가 정해지면 조별로 예측할 수 있어요.</p>';
@@ -102,7 +100,7 @@ function predictRefresh() {
     html += predictBoardHtml({ revealed: showResult });
     if (showResult && APP.future) {
         const by = (st) => APP.future.species.filter((s) => s.status === st).length;
-        html += `<p class="muted small">✔ 사라짐 · △ 줄어듦(사라지지는 않음) · ✘ 남음·늘어남</p>`;
+        html += `<p class="muted small">✔ 예측과 같음 · △ 한 단계 차이 (사라짐 ↔ 줄어듦 ↔ 남음 ↔ 늘어남) · ✘ 다름</p>`;
         html += `<p class="pred-actual">실제 결과: 사라짐 <b>${by('gone')}종</b> · 줄어듦 <b>${by('declined')}종</b> · 남음 <b>${by('survived')}종</b> · 늘어남 <b>${by('increased')}종</b> · 새로 옴 <b>${APP.future.newcomers.length}종</b></p>`;
         html += `<div class="row-end"><button type="button" class="btn" data-page="pred">← 조별 예측</button></div>`;
     } else if (revealed) {
@@ -120,24 +118,39 @@ function predictRefresh() {
 
 function predictEditorHtml(team) {
     const saved = predictionOf(team);
-    if (!PRED.picked) PRED.picked = new Set(entriesOf(saved).map((e) => e.name));
-    const reason = PRED.reason !== null ? PRED.reason : saved ? saved.reason : '';
+    if (!PRED.picked) PRED.picked = new Map(entriesOf(saved).map((e) => [e.name, { guess: saved ? e.guess : '', why: e.why }]));
     const many = predictCandidates().length > PRED_SHOW;
     return `<section class="pred-edit">
-        <h3>${team}조 예측 — 우리 지도의 생물 중 <b>사라질 것 같은 ${PRED_MAX}가지</b>는?</h3>
-        <p class="muted small">1차시에 우리가 바란 시설이 모두 생기고 아주 먼 미래가 되면, 어떤 생물이 사라질까요? 많이 기록된 생물부터 보여요. 조원 누구나 고르고 바꿀 수 있고, 미래 지도가 열리면 잠겨요.</p>
-        <div class="pred-picked" id="pred-picked">${predictPickedHtml()}</div>
+        <h3>${team}조 예측 — 우리 지도의 생물 <b>${PRED_MAX}가지</b>는 아주 먼 미래에 어떻게 될까?</h3>
+        <p class="muted small">우리가 바란 시설이 모두 생기고 아주 먼 미래가 되면 이 생물들은 어떻게 될까요? 생물을 고르고, 생물마다 변화를 예측한 뒤 지도에서 찾은 근거를 한 줄로 적어요. 조원 누구나 고치고 바꿀 수 있고, 미래 지도가 열리면 잠겨요.</p>
+        <div class="pred-rows" id="pred-rows">${predictRowsHtml()}</div>
         ${many ? `<input type="search" class="pred-search" id="pred-search" placeholder="🔍 생물 이름으로 찾기" value="${esc(PRED.q)}">` : ''}
         <div class="pred-chips" id="pred-chips">${predictChipsHtml()}</div>
-        <label class="pred-reason-label">까닭<textarea id="pred-reason" rows="2" maxlength="500" placeholder="예: 개망초는 화단 자리에 건물이 들어서고, 소나무는 더위를 못 견딜 것 같아서">${esc(reason)}</textarea></label>
         <div class="row-end"><span class="muted small" id="pred-count">${PRED.picked.size}/${PRED_MAX}종</span><button class="btn btn-primary btn-lg" id="pred-save">저장</button></div>
     </section>`;
 }
 
-// 고른 생물 (누르면 빠짐)
-function predictPickedHtml() {
-    if (!PRED.picked.size) return '<span class="muted small">아래에서 사라질 것 같은 생물을 골라 주세요.</span>';
-    return [...PRED.picked].map((n) => `<button type="button" class="pred-chip on" data-name="${esc(n)}">${esc(n)} ✕</button>`).join('');
+// 고른 생물마다: 변화 고르기 + 한 줄 근거
+function predictRowsHtml() {
+    if (!PRED.picked.size) return '<p class="muted small pred-empty">아래에서 생물을 골라 주세요. (많이 기록된 생물부터 보여요)</p>';
+    return [...PRED.picked.entries()]
+        .map(
+            ([name, v]) => `<div class="pred-row" data-row="${esc(name)}">
+            <div class="pred-row-head"><b>${esc(name)}</b><button type="button" class="pred-x" data-unpick="${esc(name)}" aria-label="${esc(name)} 빼기">✕</button></div>
+            <div class="seg small pred-guess" role="group" aria-label="${esc(name)}의 변화">${GUESS.map(([k, l, e]) => `<button type="button" data-guess="${k}" aria-pressed="${v.guess === k}">${e} ${l}</button>`).join('')}</div>
+            <input class="pred-why" data-why="${esc(name)}" maxlength="140" value="${esc(v.why)}" placeholder="근거: 예) 화단 자리에 상가가 들어설 것 같다 / 그늘진 곳에만 있다">
+        </div>`
+        )
+        .join('');
+}
+
+// 다시 그리기 전에 입력 중인 근거를 기억
+function keepPredictDrafts() {
+    if (!PRED.picked) return;
+    document.querySelectorAll('#pred-rows [data-why]').forEach((inp) => {
+        const v = PRED.picked.get(inp.dataset.why);
+        if (v) v.why = inp.value;
+    });
 }
 
 // 후보: 검색어가 있으면 이름에 들어간 것, 없으면 기록 많은 순으로 PRED.show 개
@@ -159,7 +172,8 @@ function bindPredictEditor(team) {
     const edit = body && body.querySelector('.pred-edit');
     if (!edit) return;
     const redraw = () => {
-        $('pred-picked').innerHTML = predictPickedHtml();
+        keepPredictDrafts();
+        $('pred-rows').innerHTML = predictRowsHtml();
         $('pred-chips').innerHTML = predictChipsHtml();
         $('pred-count').textContent = `${PRED.picked.size}/${PRED_MAX}종`;
     };
@@ -168,12 +182,24 @@ function bindPredictEditor(team) {
             PRED.show += PRED_SHOW;
             return redraw();
         }
+        const g = e.target.closest('[data-guess]');
+        if (g) {
+            const name = g.closest('[data-row]').dataset.row;
+            PRED.picked.get(name).guess = g.dataset.guess;
+            g.parentElement.querySelectorAll('[data-guess]').forEach((x) => x.setAttribute('aria-pressed', String(x === g)));
+            return;
+        }
+        const un = e.target.closest('[data-unpick]');
+        if (un) {
+            PRED.picked.delete(un.dataset.unpick);
+            return redraw();
+        }
         const b = e.target.closest('[data-name]');
         if (!b) return;
         const name = b.dataset.name;
         if (PRED.picked.has(name)) PRED.picked.delete(name);
         else if (PRED.picked.size >= PRED_MAX) return toast(`${PRED_MAX}가지까지 고를 수 있어요. 하나를 빼고 골라 주세요.`, 'info');
-        else PRED.picked.add(name);
+        else PRED.picked.set(name, { guess: '', why: '' });
         redraw();
     });
     const search = $('pred-search');
@@ -184,16 +210,19 @@ function bindPredictEditor(team) {
         });
     $('pred-save').addEventListener('click', async (e) => {
         const save = e.currentTarget;
-        if (!PRED.picked.size) return toast('사라질 것 같은 생물을 하나 이상 골라 주세요.', 'error');
-        const reason = $('pred-reason').value.trim();
-        if (!reason) return toast('까닭도 적어 주세요. (서식지, 더위 등)', 'error');
+        keepPredictDrafts();
+        const list = [...PRED.picked.entries()];
+        if (!list.length) return toast('생물을 하나 이상 골라 주세요.', 'error');
+        const noGuess = list.find(([, v]) => !v.guess);
+        if (noGuess) return toast(`${noGuess[0]}${josa(noGuess[0], '은', '는')} 어떻게 될까요? 사라짐·줄어듦·남음·늘어남 중에서 골라 주세요.`, 'error');
+        const noWhy = list.find(([, v]) => !v.why.trim());
+        if (noWhy) return toast(`${noWhy[0]}의 근거도 한 줄 적어 주세요. (지도에서 찾은 것)`, 'error');
         save.disabled = true;
         try {
-            const species = [...PRED.picked].map((n) => `${n}::gone`);
-            await API.savePrediction(APP.cls.id, team, { species, reason });
+            const species = list.map(([n, v]) => `${n}::${v.guess}::${v.why.trim().replace(/::/g, ':')}`);
+            await API.savePrediction(APP.cls.id, team, { species, reason: '' });
             APP.predictions = await API.predictions(APP.cls.id);
             PRED.picked = null;
-            PRED.reason = null;
             toast(`${team}조 예측을 저장했어요.`, 'ok');
             predictRefresh();
         } catch (err) {
@@ -226,7 +255,7 @@ function predictBoardHtml({ revealed, onlyTeam = null, compact = false }) {
                         ? `<ul class="pred-list">${list
                               .map((e) => {
                                   const v = revealed ? predictVerdict(e) : null;
-                                  return `<li><span>${esc(e.name)}${e.guess !== 'gone' ? ` <span class="pv-guess">${guessLabel(e.guess)}</span>` : ''}</span>${v ? `<span class="pv pv-${v.cls}">${v.label}</span>` : ''}</li>`;
+                                  return `<li><div class="pv-line"><span>${esc(e.name)} <span class="pv-guess">${guessLabel(e.guess)}</span></span>${v ? `<span class="pv pv-${v.cls}">${v.label}</span>` : ''}</div>${e.why ? `<p class="pv-why">💬 ${esc(e.why)}</p>` : ''}</li>`;
                               })
                               .join('')}</ul>${p.reason ? `<p class="pred-why">💬 ${esc(p.reason)}</p>` : ''}`
                         : '<p class="muted small">아직 예측하지 않았어요</p>'
@@ -234,7 +263,7 @@ function predictBoardHtml({ revealed, onlyTeam = null, compact = false }) {
             </article>`;
         })
         .join('');
-    const head = onlyTeam ? '' : `<h3 class="pred-board-head">${revealed ? '🔮 예측과 결과' : '🔮 조별 예측 — 사라질 것 같은 생물'} <span class="muted small">${done}/${teams.length}조 예측함</span></h3>`;
+    const head = onlyTeam ? '' : `<h3 class="pred-board-head">${revealed ? '🔮 예측과 결과' : '🔮 조별 예측 — 아주 먼 미래에 어떻게 될까?'} <span class="muted small">${done}/${teams.length}조 예측함</span></h3>`;
     return `<section class="pred-board${compact ? ' compact' : ''}">${head}<div class="pred-grid">${cards}</div></section>`;
 }
 
@@ -246,7 +275,7 @@ function predictCompareHtml() {
     if (team && !predictionOf(team)) return '';
     return `<section class="cmp-sec"><h3>🔮 ${team ? '우리 조' : '조별'} 예측은 맞았을까?</h3>
         ${predictBoardHtml({ revealed: true, onlyTeam: team, compact: true })}
-        <p class="muted small">✔ 사라짐 · △ 줄어듦(사라지지는 않음) · ✘ 남음·늘어남. 예측과 다른 생물은 왜 달랐을까요? 서식지가 덮였는지, 일부만 덮였는지, 견딘 기온 범위를 넘었는지 아래에서 찾아보세요.</p></section>`;
+        <p class="muted small">✔ 예측과 같음 · △ 한 단계 차이 · ✘ 다름. 예측과 다른 생물은 왜 달랐을까요? 서식지가 덮였는지, 일부만 덮였는지, 견딘 기온 범위를 넘었는지 아래에서 찾아보세요.</p></section>`;
 }
 
 // 지도 화면의 [🔮 예측] 버튼 글자·강조

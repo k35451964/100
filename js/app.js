@@ -1,5 +1,5 @@
 'use strict';
-// 앱 시작과 화면 전환: 로그인 → 학반 고르기·참여 → 1차시(키워드) / 2차시(지도) 화면
+// 앱 시작과 화면 전환: 로그인 → 학반 고르기·참여 → 키워드 화면(mode 1) / 지도 화면(mode 2)
 // (마지막에 불러옵니다)
 
 const APP = {
@@ -10,6 +10,10 @@ const APP = {
     cls: null, // 지금 들어온 학반 (+ isTeacher, myTeam)
     keywords: [],
     posters: [],
+    predictions: null,
+    notes: null, // 조사 노트·인과 사슬 (null: supabase/100_update_4.sql 전)
+    reps: [], // 조 대표 사슬 [{ team, user_id }]
+    feedback: null, // 포스터 피드백 (null: supabase/100_update_4.sql 전)
     data: null, // { all, records } 생태지도 기록
     future: null, // buildFuture 결과
     unsub: null,
@@ -207,7 +211,7 @@ function showLobby() {
         .map(
             (c) => `<button class="class-item" data-open="${c.id}">
                 <b>🏫 ${esc(c.name)}</b>
-                <span class="muted">${c.isTeacher ? `담당 교사 · 코드 ${esc(c.code)}` : c.myTeam ? `${c.myTeam}조` : '조 배정 전'} · ${c.mode === 1 ? '1차시' : '2차시'}</span>
+                <span class="muted">${c.isTeacher ? `담당 교사 · 코드 ${esc(c.code)}` : c.myTeam ? `${c.myTeam}조` : '조 배정 전'} · ${c.mode === 1 ? '키워드 화면' : '지도 화면'}</span>
             </button>`
         )
         .join('');
@@ -290,13 +294,22 @@ async function openClassroom(id) {
         onPosters: () => refreshPosters(),
         onMembers: () => refreshClassroom(), // 조 배정이 바뀌면 왼쪽 위 '○조'를 바로 바꿈
         onPredictions: () => refreshPredictions(),
+        onNotes: () => refreshNotes(),
+        onFeedback: () => refreshFeedback(),
     });
     // 실시간 연결이 끊겼을 때를 대비해, 조가 아직 없으면 20초마다 한 번 확인
     clearInterval(APP.teamPoll);
     APP.teamPoll = setInterval(() => {
         if (APP.cls && !APP.cls.isTeacher && !APP.cls.myTeam && !document.hidden) refreshClassroom();
     }, 20000);
-    [APP.keywords, APP.posters, APP.predictions] = await Promise.all([API.keywords(id), API.posters(id), API.predictions(id)]);
+    [APP.keywords, APP.posters, APP.predictions, APP.notes, APP.reps, APP.feedback] = await Promise.all([
+        API.keywords(id),
+        API.posters(id),
+        API.predictions(id),
+        API.notes(id),
+        API.reps(id),
+        API.feedback(id),
+    ]);
     renderClassroom();
 }
 
@@ -344,6 +357,21 @@ const refreshPredictions = debounce(async () => {
     if (typeof predictRefresh === 'function') predictRefresh();
 }, 150);
 
+// 조사 노트·인과 사슬·조 대표
+const refreshNotes = debounce(async () => {
+    if (!APP.cls) return;
+    [APP.notes, APP.reps] = await Promise.all([API.notes(APP.cls.id), API.reps(APP.cls.id)]);
+    if (typeof notesRefresh === 'function') notesRefresh();
+}, 200);
+
+// 포스터 피드백
+const refreshFeedback = debounce(async () => {
+    if (!APP.cls) return;
+    APP.feedback = await API.feedback(APP.cls.id);
+    if (typeof galleryRefresh === 'function') galleryRefresh();
+    if (typeof feedbackBoardRefresh === 'function') feedbackBoardRefresh();
+}, 150);
+
 function onClassroomChanged(before, now) {
     if (APP.screen === 'map') mapScreenClassroomChanged(before, now);
     if (typeof predictRefresh === 'function') predictRefresh();
@@ -358,6 +386,7 @@ function onKeywordsChanged() {
 }
 function onPostersChanged() {
     if (typeof galleryRefresh === 'function') galleryRefresh();
+    if (typeof feedbackBoardRefresh === 'function') feedbackBoardRefresh();
 }
 
 // 왼쪽 위: 학반·조

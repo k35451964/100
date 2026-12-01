@@ -565,11 +565,14 @@ function summarize(ctx) {
 
     // 알림: 생태계를 바꾼 요인들 (제목 없이 하나씩)
     const alerts = [];
-    if (built.length) alerts.push({ icon: '🌳', text: '학교 주변 녹지', value: `−${Math.round(greenLossPct)}%` });
-    if (built.length) alerts.push({ icon: '🏗️', text: '건물·아스팔트로 덮인 땅', value: `+${imperviousPct.toFixed(1)}%p` });
-    if (built.length) alerts.push({ icon: '🔥', text: '도시 열섬 (기온)', value: `+${ctx.heatIsland.toFixed(1)}℃` });
-    if (emitters) alerts.push({ icon: '🏭', text: '온실가스를 내는 시설', value: `${emitters}곳` });
-    alerts.push({ icon: '🌍', text: '전 세계 온실가스 배출', value: '계속 많이' });
+    if (built.length) alerts.push({ key: 'green', icon: '🌳', text: '학교 주변 녹지', value: `−${Math.round(greenLossPct)}%` });
+    if (built.length) alerts.push({ key: 'impervious', icon: '🏗️', text: '건물·아스팔트로 덮인 땅', value: `+${imperviousPct.toFixed(1)}%p` });
+    if (built.length) alerts.push({ key: 'heat', icon: '🔥', text: '도시 열섬 (기온)', value: `+${ctx.heatIsland.toFixed(1)}℃` });
+    if (emitters) alerts.push({ key: 'emitters', icon: '🏭', text: '온실가스를 내는 시설', value: `${emitters}곳` });
+    alerts.push({ key: 'global', icon: '🌍', text: '전 세계 온실가스 배출', value: '계속 많이' });
+
+    // 연도: 시설이 들어선 해, 기록이 사라진 해, 새로 온 생물이 나타난 해 (연출 자막·연도 막대·생물 정보)
+    addTimeline(ctx, fates, newcomers);
 
     return {
         center: ctx.center,
@@ -612,6 +615,70 @@ function summarize(ctx) {
     };
 }
 
+// ===== 연도 =====
+// config.js 의 TIMELINE: 지금(2026년) 0℃ → 2050년 +2.9℃ → 2090년 +6.4℃ (기후변화), 시설은 2026~2035년에 들어섬
+const TL = () =>
+    typeof TIMELINE !== 'undefined'
+        ? TIMELINE
+        : { start: 2026, build: 2035, end: 2090, points: [[2026, 0], [2050, 2.9], [2090, 6.4]] };
+
+// 그해 기후변화로 오른 기온 (℃)
+function climateAt(year) {
+    const pts = TL().points;
+    if (year <= pts[0][0]) return pts[0][1];
+    for (let i = 1; i < pts.length; i++) {
+        const [y0, v0] = pts[i - 1];
+        const [y1, v1] = pts[i];
+        if (year <= y1) return v0 + ((v1 - v0) * (year - y0)) / (y1 - y0);
+    }
+    return pts[pts.length - 1][1];
+}
+// 그해 모두 합쳐 오른 기온 = 기후변화 + 도시 열섬(시설이 들어서는 만큼)
+function warmingAt(year, heatIsland) {
+    const t = TL();
+    const built = Math.min(1, Math.max(0, (year - t.start) / Math.max(1, t.build - t.start)));
+    return climateAt(year) + (heatIsland || 0) * built;
+}
+// 기온이 w℃ 오르는 해
+function yearAtWarming(w, heatIsland) {
+    const t = TL();
+    for (let y = t.start; y <= t.end; y++) if (warmingAt(y, heatIsland) >= w - 1e-9) return y;
+    return t.end;
+}
+// 더위로 사라지는 기록이 사라지는 기온 상승 폭: 견딘 범위 위쪽 끝을 넘고 조금 더 (연출에서 먼저 넘는 생물부터)
+function heatLossAt(x, dT) {
+    return Math.min(dT, Math.max(0.2, (isNum(x.margin) ? x.margin : dT) + 1.7));
+}
+
+function addTimeline(ctx, fates, newcomers) {
+    const t = TL();
+    const hi = ctx.heatIsland;
+    const dT = ctx.dT;
+    // 시설: 쓴 사람이 적은 키워드부터 하나씩 (연출과 같은 차례)
+    const order = ctx.facilities.slice().sort((a, b) => a.count - b.count);
+    order.forEach((f, i) => (f.buildYear = t.start + Math.max(1, Math.round(((t.build - t.start) * (i + 1)) / order.length))));
+    const yearOfFac = new Map(ctx.facilities.map((f) => [f.key, f.buildYear]));
+    fates.forEach((x) => {
+        if (x.facKey) x.facYear = yearOfFac.get(x.facKey) || t.build; // 시설이 덮은 기록 (전부 또는 일부)
+        if (x.fate === 'habitat') {
+            x.lossYear = x.facYear;
+            x.lossAt = warmingAt(x.lossYear, hi);
+        } else if (x.fate === 'heat') {
+            x.lossAt = heatLossAt(x, dT);
+            x.lossYear = yearAtWarming(x.lossAt, hi);
+        }
+    });
+    // 새로 온 생물: 미래 기온이 그 생물이 관찰된 기온 범위의 아래쪽 끝에 닿을 때 (목록에서 채운 종은 고르게 나눔)
+    const listed = newcomers.filter((n) => n.fromList || !isNum(n.lo) || !isNum(n.T));
+    newcomers.forEach((n) => {
+        if (n.fromList || !isNum(n.lo) || !isNum(n.T)) {
+            const i = listed.indexOf(n);
+            n.arriveAt = dT * (0.45 + (0.5 * i) / Math.max(1, listed.length - 1));
+        } else n.arriveAt = Math.min(dT, Math.max(0.5, n.lo - n.T));
+        n.arriveYear = yearAtWarming(n.arriveAt, hi);
+    });
+}
+
 if (typeof module !== 'undefined') {
-    module.exports = { recordSamples, parseObsDate, normalizeRecord, groupKeywords, keywordItems, classifyByRules, buildFuture, formatDoy };
+    module.exports = { recordSamples, parseObsDate, normalizeRecord, groupKeywords, keywordItems, classifyByRules, buildFuture, formatDoy, climateAt, warmingAt, yearAtWarming };
 }

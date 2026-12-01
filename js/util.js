@@ -51,7 +51,9 @@ function openModal({ title, body = '', size = '', onClose = null, className = ''
         if (onClose) onClose();
     };
     const onKey = (e) => {
-        if (e.key === 'Escape' && wrap === document.querySelector('.modal:last-of-type')) close();
+        // 맨 위(마지막에 연) 창만 닫음. (':last-of-type'은 알림 상자 등 다른 div가 뒤에 붙으면 맞지 않음)
+        const all = document.querySelectorAll('.modal');
+        if (e.key === 'Escape' && wrap === all[all.length - 1]) close();
     };
     document.addEventListener('keydown', onKey);
     wrap.querySelector('.modal-x').addEventListener('click', close);

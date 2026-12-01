@@ -1,5 +1,5 @@
 'use strict';
-// 1차시: "우리 학교 주변에 무엇이 있으면 좋겠나요?" 키워드 화면
+// 1차시 동기 유발: "우리 학교 주변에 무엇이 있으면 좋겠나요?" 키워드 화면
 // 익명으로 여러 개 쓸 수 있고, 쓰는 대로 교사·학생 화면에 동그라미로 뜹니다. (같은 말이 많을수록 큰 동그라미)
 
 const BUBBLE_COLORS = ['#2563eb', '#0891b2', '#4f46e5', '#0ea5e9', '#1d4ed8', '#0d9488', '#6366f1', '#3b82f6'];
@@ -30,7 +30,7 @@ function showKeywordScreen() {
                 </form>
                 <div class="kw-foot">
                     <span>🙈 이름 없이 올라가요 · 여러 개 써도 돼요</span>
-                    <a class="btn btn-small btn-green" href="${TEACHITAKA_URL}" target="_blank" rel="noopener">🌿 생태지도로 탐사하러 가기</a>
+                    <a class="btn btn-small btn-green" href="${TEACHITAKA_URL}" target="_blank" rel="noopener">🌿 티치타카 생태지도 열기</a>
                 </div>
             </div>
         </div>`;

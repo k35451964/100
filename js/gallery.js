@@ -1,82 +1,82 @@
 'use strict';
-// 발표: 조별 포스터 갤러리, 포스터 올리기, 크게 보기(발표), 익명 별점, 결과 공개
+// 발표: 조별 포스터 갤러리, 포스터 올리기(프롬프트 함께), 크게 보기(발표), 포스터 피드백(생태지도 닉네임, 자유 형식)
+// 갤러리 워크: 각 조는 태블릿 하나에 우리 조 포스터를 띄워 두고, 다른 조를 돌며 자기 태블릿으로 피드백을 남김
+// 정리: 교사가 [조별 피드백 모아 보기]를 전자칠판에 띄우고, 조마다 받은 피드백으로 개선 방향을 말함
 
-const CRITERIA = [
-    ['aesthetic', '미적 완성도'],
-    ['creativity', '창의성'],
-    ['solving', '문제 해결력'],
-];
-const GAL = { modal: null, mine: new Map(), results: [] };
+const FEEDBACK_VIEWS = ['미적 완성도', '창의성', '문제 해결력']; // 피드백 관점 (점수 없이 참고만)
+const GAL = { modal: null, open: new Set(), board: null };
+const feedbackReady = () => Array.isArray(APP.feedback);
+const feedbackOf = (posterId) => (APP.feedback || []).filter((f) => f.poster_id === posterId);
 
 async function openGallery() {
     GAL.modal = openModal({ title: '🖼️ 포스터 갤러리', size: 'full', className: 'gallery-modal', body: '<div id="gallery-body" class="gallery-body"><p class="muted">불러오는 중…</p></div>', onClose: () => (GAL.modal = null) });
     await galleryRefresh();
 }
 
+// 쓰던 피드백은 다시 그려도 그대로 (다른 사람이 피드백을 남기면 실시간으로 다시 그림)
+function keepFeedbackDrafts(root) {
+    const drafts = new Map();
+    let focus = null;
+    root.querySelectorAll('[data-fb-input]').forEach((inp) => {
+        if (inp.value) drafts.set(inp.dataset.fbInput, inp.value);
+        if (document.activeElement === inp) focus = { id: inp.dataset.fbInput, pos: inp.selectionStart };
+    });
+    return () => {
+        drafts.forEach((v, id) => {
+            const inp = root.querySelector(`[data-fb-input="${id}"]`);
+            if (inp) inp.value = v;
+        });
+        if (focus) {
+            const inp = root.querySelector(`[data-fb-input="${focus.id}"]`);
+            if (inp) {
+                inp.focus();
+                try {
+                    inp.setSelectionRange(focus.pos, focus.pos);
+                } catch (_) {
+                    /* 무시 */
+                }
+            }
+        }
+    };
+}
+
 async function galleryRefresh() {
-    if (!GAL.modal || !$('gallery-body')) return;
+    const body = $('gallery-body');
+    if (!GAL.modal || !body) return;
     const c = APP.cls;
     const posters = APP.posters;
-    try {
-        const mine = await API.myRatings(posters.map((p) => p.id));
-        GAL.mine = new Map(mine.map((r) => [r.poster_id, r]));
-        GAL.results = isTeacher() || c.results_open ? await API.results(c.id) : [];
-    } catch (err) {
-        toast(friendlyError(err), 'error');
-    }
     const teams = Array.from({ length: c.team_count }, (_, i) => i + 1);
     const byTeam = new Map(posters.map((p) => [p.team, p]));
-    const resByTeam = new Map(GAL.results.map((r) => [r.team, r]));
-    const ranked = GAL.results.filter((r) => r.raters > 0).sort((a, b) => b.total - a.total);
-    const rankOf = new Map(ranked.map((r, i) => [r.team, i + 1]));
-
+    const ready = feedbackReady();
     let head = '';
     if (isTeacher()) {
-        const done = GAL.results.reduce((a, r) => a + r.raters, 0);
         head = `<div class="gal-bar">
-            <span class="muted">별점 ${done}개 모임 · 누가 몇 점을 줬는지는 선생님도 볼 수 없어요</span>
-            <button class="btn ${c.results_open ? '' : 'btn-primary'}" id="results-toggle">${c.results_open ? '🙈 결과 다시 숨기기' : '🏆 결과 공개'}</button>
+            <span class="muted">${ready ? `💬 피드백 ${APP.feedback.length}개 · 피드백에는 생태지도 닉네임이 함께 보여요` : '피드백을 쓰려면 <code>supabase/100_update_4.sql</code>을 실행해 주세요'}</span>
+            ${ready ? '<button class="btn btn-primary" id="fb-board-btn">📋 조별 피드백 모아 보기</button>' : ''}
         </div>`;
     } else {
-        // 갤러리 워크: 우리 조 포스터를 책상 위 태블릿에 크게 띄우고, 다른 조를 돌며 별점
         const others = posters.filter((p) => p.team !== c.myTeam);
-        const ratedN = others.filter((p) => GAL.mine.has(p.id)).length;
+        const done = others.filter((p) => feedbackOf(p.id).some((f) => f.author_id === APP.user.id)).length;
         const mineP = c.myTeam ? byTeam.get(c.myTeam) : null;
-        const progress = c.results_open
-            ? '<span class="muted">🏆 결과가 공개됐어요</span>'
+        const progress = !ready
+            ? '<span class="muted">피드백 기능 준비 중</span>'
             : others.length
-              ? `<span class="rate-progress${ratedN === others.length ? ' done' : ''}">${ratedN === others.length ? '✅ 별점을 다 줬어요' : `⭐ 별점 ${ratedN}/${others.length}조`}</span>`
-              : '<span class="muted">다른 조 포스터가 올라오면 별점을 주세요 (이름 없이)</span>';
+              ? `<span class="rate-progress${done === others.length ? ' done' : ''}">${done === others.length ? '✅ 모든 조에 피드백을 남겼어요' : `💬 피드백 ${done}/${others.length}조`}</span>`
+              : '<span class="muted">다른 조 포스터가 올라오면 피드백을 남겨요</span>';
         head = `<div class="gal-bar"><span>${c.myTeam ? `우리 조: <b>${c.myTeam}조</b>` : '조 배정 전이에요'}</span>
             ${progress}
             ${mineP && mineP.image_url ? '<button class="btn btn-small btn-violet" id="show-mine">📺 우리 조 포스터 띄우기</button>' : ''}</div>`;
     }
-    let podium = '';
-    if (c.results_open && ranked.length) {
-        podium = `<div class="results">
-            <h3>🏆 결과</h3>
-            <table class="data results-table"><thead><tr><th>순위</th><th>조</th>${CRITERIA.map(([, l]) => `<th>${l}</th>`).join('')}<th>평균</th><th>참여</th></tr></thead>
-            <tbody>${ranked
-                .map(
-                    (r, i) => `<tr><td class="rank rank-${i + 1}">${i + 1}</td><td><b>${r.team}조</b> ${esc(r.title || '')}</td>
-                    ${CRITERIA.map(([k]) => `<td>${starBar(r[k])}</td>`).join('')}<td><b>${Number(r.total).toFixed(2)}</b></td><td class="muted">${r.raters}명</td></tr>`
-                )
-                .join('')}</tbody></table></div>`;
-    }
+    const tip = `<p class="fb-tip">💡 피드백 관점: ${FEEDBACK_VIEWS.join(' · ')} — 근거를 묻거나 대안을 제안하는 말로 남겨요. (예: “이 심각성은 어느 데이터에서 나왔나요?”, “그 해결 방안으로 기온 상승도 막을 수 있나요?”)</p>`;
     const cards = teams
         .map((team) => {
             const p = byTeam.get(team);
             const mineTeam = !isTeacher() && c.myTeam === team;
             const canEdit = isTeacher() || mineTeam;
-            const rated = p && GAL.mine.get(p.id);
-            const res = resByTeam.get(team);
-            const rank = c.results_open ? rankOf.get(team) : null;
             let actions = '';
             if (canEdit) actions += `<button class="btn btn-small" data-edit="${team}">✏️ ${p ? '포스터 바꾸기' : '포스터 올리기'}</button>`;
-            if (p && !isTeacher() && !mineTeam && !c.results_open) actions += `<button class="btn btn-small ${rated ? '' : 'btn-primary'}" data-rate="${p.id}">⭐ ${rated ? '별점 바꾸기' : '별점 주기'}</button>`;
             if (p && isTeacher()) actions += `<button class="btn btn-small btn-danger" data-del="${p.id}" title="포스터 지우기">🗑</button>`;
             return `<article class="poster-card${mineTeam ? ' mine' : ''}">
-                ${rank ? `<div class="rank-badge rank-${rank}">${rank}위</div>` : ''}
                 <button class="poster-img" ${p && p.image_url ? `data-show="${team}"` : 'disabled'}>
                     ${p && p.image_url ? `<img src="${esc(p.image_url)}" alt="${team}조 포스터" loading="lazy">` : '<span class="muted">아직 포스터가 없어요</span>'}
                 </button>
@@ -84,25 +84,27 @@ async function galleryRefresh() {
                     <h4>${team}조${p && p.title ? ` · ${esc(p.title)}` : ''}${mineTeam ? ' <span class="tag">우리 조</span>' : ''}</h4>
                     ${p && p.headline ? `<p class="poster-headline">${esc(p.headline)}</p>` : ''}
                     ${p && p.description ? `<p class="poster-desc">${esc(p.description)}</p>` : ''}
-                    ${rated ? `<p class="muted small">내 별점: ${CRITERIA.map(([k, l]) => `${l} ${rated[k]}`).join(' · ')}</p>` : ''}
-                    ${isTeacher() && res ? `<p class="muted small">별점 ${res.raters}명${res.raters ? ` · 평균 ${Number(res.total).toFixed(2)}` : ''}</p>` : ''}
+                    ${p && p.prompt ? `<details class="poster-prompt"><summary>🪄 사용한 프롬프트</summary><p>${esc(p.prompt)}</p></details>` : ''}
                     <div class="poster-actions">${actions}</div>
+                    ${p && ready ? feedbackBoxHtml(p, mineTeam) : ''}
                 </div>
             </article>`;
         })
         .join('');
-    $('gallery-body').innerHTML = `${head}${podium}<div class="poster-grid">${cards}</div>`;
-    const body = $('gallery-body');
+    const restore = keepFeedbackDrafts(body);
+    body.innerHTML = `${head}${ready ? tip : ''}<div class="poster-grid">${cards}</div>`;
+    restore();
+    bindFeedback(body, galleryRefresh);
     body.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openPosterEditor(Number(b.dataset.edit))));
-    body.querySelectorAll('[data-rate]').forEach((b) => b.addEventListener('click', () => openRating(Number(b.dataset.rate))));
     body.querySelectorAll('[data-show]').forEach((b) => b.addEventListener('click', () => openPresentation(Number(b.dataset.show))));
     body.querySelectorAll('[data-del]').forEach((b) =>
         b.addEventListener('click', async () => {
             const p = APP.posters.find((x) => x.id === Number(b.dataset.del));
-            if (!p || !(await confirmBox(`${p.team}조 포스터를 지울까요? 받은 별점도 함께 지워져요.`, '지우기'))) return;
+            if (!p || !(await confirmBox(`${p.team}조 포스터를 지울까요? 받은 피드백도 함께 지워져요.`, '지우기'))) return;
             try {
                 await API.deletePoster(p);
                 APP.posters = await API.posters(APP.cls.id);
+                APP.feedback = await API.feedback(APP.cls.id);
                 galleryRefresh();
             } catch (err) {
                 toast(friendlyError(err), 'error');
@@ -111,23 +113,91 @@ async function galleryRefresh() {
     );
     const sm = $('show-mine');
     if (sm) sm.addEventListener('click', () => openPresentation(c.myTeam, { single: true }));
-    const rt = $('results-toggle');
-    if (rt)
-        rt.addEventListener('click', async () => {
+    const fb = $('fb-board-btn');
+    if (fb) fb.addEventListener('click', openFeedbackBoard);
+}
+
+// 포스터 한 장의 피드백 (최근 3개, [모두 보기]) + 남기기 칸
+function feedbackBoxHtml(p, mineTeam, { all = false } = {}) {
+    const list = feedbackOf(p.id);
+    const open = all || GAL.open.has(p.id);
+    const shown = open ? list : list.slice(-3);
+    const canWrite = isTeacher() || (!mineTeam && APP.cls.myTeam);
+    const item = (f) => `<li><b>${esc(f.nickname || '이름 없음')}</b>${f.team ? `<span class="muted small"> ${f.team}조</span>` : ''} <span class="fb-body">${esc(f.body)}</span>${
+        f.author_id === APP.user.id || isTeacher() ? `<button type="button" class="fb-del" data-fb-del="${f.id}" title="지우기">✕</button>` : ''
+    }</li>`;
+    return `<div class="fb-box">
+        <p class="fb-head">💬 ${mineTeam ? '우리 조가 받은 피드백' : '피드백'} <b>${list.length}</b>${!all && list.length > 3 ? ` <button type="button" class="year-link" data-fb-more="${p.id}">${open ? '접기' : `모두 보기`}</button>` : ''}</p>
+        ${shown.length ? `<ul class="fb-list">${shown.map(item).join('')}</ul>` : `<p class="muted small">${mineTeam ? '아직 받은 피드백이 없어요' : '첫 피드백을 남겨 보세요'}</p>`}
+        ${canWrite ? `<form class="fb-form" data-fb-form="${p.id}"><input data-fb-input="${p.id}" maxlength="300" placeholder="근거를 묻거나 대안을 제안해 보세요" aria-label="${p.team}조 포스터 피드백"><button class="btn btn-small btn-primary" type="submit">남기기</button></form>` : ''}
+    </div>`;
+}
+
+function bindFeedback(root, redraw) {
+    root.querySelectorAll('[data-fb-form]').forEach((form) =>
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const inp = form.querySelector('input');
+            const text = inp.value.trim();
+            if (!text) return;
+            const btn = form.querySelector('button');
+            btn.disabled = true;
             try {
-                await API.updateClassroom(c.id, { results_open: !c.results_open });
-                c.results_open = !c.results_open;
-                galleryRefresh();
+                await API.addFeedback(APP.cls.id, Number(form.dataset.fbForm), text);
+                inp.value = '';
+                APP.feedback = await API.feedback(APP.cls.id);
+                toast('피드백을 남겼어요.', 'ok');
+                redraw();
+                if (typeof feedbackBoardRefresh === 'function') feedbackBoardRefresh();
             } catch (err) {
                 toast(friendlyError(err), 'error');
             }
-        });
+            btn.disabled = false;
+        })
+    );
+    root.querySelectorAll('[data-fb-del]').forEach((b) =>
+        b.addEventListener('click', async () => {
+            if (!(await confirmBox('이 피드백을 지울까요?', '지우기'))) return;
+            try {
+                await API.deleteFeedback(Number(b.dataset.fbDel));
+                APP.feedback = await API.feedback(APP.cls.id);
+                redraw();
+                if (typeof galleryRefresh === 'function' && redraw !== galleryRefresh) galleryRefresh();
+            } catch (err) {
+                toast(friendlyError(err), 'error');
+            }
+        })
+    );
+    root.querySelectorAll('[data-fb-more]').forEach((b) =>
+        b.addEventListener('click', () => {
+            const id = Number(b.dataset.fbMore);
+            GAL.open.has(id) ? GAL.open.delete(id) : GAL.open.add(id);
+            redraw();
+        })
+    );
 }
 
-function starBar(v) {
-    if (v === null || v === undefined) return '-';
-    const n = Number(v);
-    return `<span class="stars" style="--v:${(n / 5) * 100}%" aria-label="${n.toFixed(2)}점"></span> ${n.toFixed(1)}`;
+// 정리: 조별 피드백 모아 보기 (전자칠판). 조마다 받은 피드백 가운데 하나를 골라 어떻게 고칠지 말함
+function openFeedbackBoard() {
+    GAL.board = openModal({ title: '📋 조별 피드백 모아 보기', size: 'full', className: 'fb-board-modal', body: '<div id="fb-board"></div>', onClose: () => (GAL.board = null) });
+    feedbackBoardRefresh();
+}
+function feedbackBoardRefresh() {
+    const el = $('fb-board');
+    if (!GAL.board || !el) return;
+    const teams = Array.from({ length: APP.cls.team_count }, (_, i) => i + 1);
+    const byTeam = new Map(APP.posters.map((p) => [p.team, p]));
+    el.innerHTML = `<p class="muted">조마다 받은 피드백 가운데 하나를 골라, 포스터를 어떻게 고칠지 한 문장으로 말해 봐요.</p><div class="fb-board">${teams
+        .map((t) => {
+            const p = byTeam.get(t);
+            if (!p) return `<section class="fb-team"><h3>${t}조</h3><p class="muted">포스터가 없어요</p></section>`;
+            const list = feedbackOf(p.id);
+            return `<section class="fb-team">
+                <div class="fb-team-head">${p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : ''}<div><h3>${t}조${p.title ? ` · ${esc(p.title)}` : ''}</h3>${p.headline ? `<p class="poster-headline">${esc(p.headline)}</p>` : ''}<span class="muted small">피드백 ${list.length}개</span></div></div>
+                ${list.length ? `<ul class="fb-list big">${list.map((f) => `<li><b>${esc(f.nickname || '이름 없음')}</b>${f.team ? `<span class="muted small"> ${f.team}조</span>` : ''} <span class="fb-body">${esc(f.body)}</span></li>`).join('')}</ul>` : '<p class="muted">아직 받은 피드백이 없어요</p>'}
+            </section>`;
+        })
+        .join('')}</div>`;
 }
 
 // 포스터 올리기·바꾸기 (조마다 1장)
@@ -141,7 +211,8 @@ function openPosterEditor(team) {
             <label>포스터 그림 (png·jpg, 10MB까지)<input type="file" name="file" accept="image/png,image/jpeg,image/webp,image/gif" ${old ? '' : 'required'}></label>
             <label>조 이름<input name="title" maxlength="40" value="${esc(old ? old.title : '')}" placeholder="예: 지구지킴이"></label>
             <label>포스터 제목 <span class="muted small">그림 속 한글이 깨지면 제목·핵심 문구를 여기에 적어요</span><input name="headline" maxlength="60" value="${esc(old && old.headline ? old.headline : '')}" placeholder="예: 선인장도 한 수 접는 더위"></label>
-            <label>포스터 설명 (두 생태지도를 비교해 알아낸 것, 해결 방안 등)<textarea name="description" rows="7">${esc(old ? old.description : '')}</textarea></label>
+            <label>포스터 설명 <span class="muted small">첫 문장에는 <b>조 대표 인과 사슬</b>을 직접 쓰고, 이어서 심각성(우리 지도의 수치)과 해결 방안을 써요</span><textarea name="description" rows="6" placeholder="예: 아파트·주차장이 녹지를 덮었다 → 학교 주변 녹지 −17% → 그 자리의 소나무 기록이 사라졌다.&#10;심각성: 생물 362종 → 224종&#10;해결 방안: 학교 화단에 자생 초본 심기">${esc(old ? old.description : '')}</textarea></label>
+            <label>사용한 프롬프트 <span class="muted small">제미나이에 입력한 문장을 그대로 붙여 넣어요</span><textarea name="prompt" rows="3" maxlength="1500" placeholder="예: 아주 먼 미래 우리 학교에서 (녹지 −17%) 때문에 생긴 모습을 위에, (화단에 자생 초본 심기)를 실천하는 모습을 아래에 그린 포스터">${esc(old && old.prompt ? old.prompt : '')}</textarea></label>
             <div class="row-end"><button type="submit" class="btn btn-primary btn-lg">저장</button></div>
         </form>`,
     });
@@ -162,55 +233,23 @@ function openPosterEditor(team) {
         btn.disabled = true;
         btn.textContent = '올리는 중…';
         try {
-            const saved = await API.savePoster(APP.cls.id, team, { title: form.title.value.trim(), headline: form.headline.value.trim(), description: form.description.value.trim(), file: form.file.files[0] || null, old });
+            const saved = await API.savePoster(APP.cls.id, team, {
+                title: form.title.value.trim(),
+                headline: form.headline.value.trim(),
+                description: form.description.value.trim(),
+                prompt: form.prompt.value.trim(),
+                file: form.file.files[0] || null,
+                old,
+            });
             APP.posters = await API.posters(APP.cls.id);
             m.close();
-            if (saved && saved._noHeadline) toast('포스터를 저장했어요. 제목 칸은 선생님이 supabase/100_update_3.sql 을 실행하면 저장돼요.', 'info');
+            if (saved && saved._missing) toast(`포스터를 저장했어요. ${saved._missing.map((k) => (k === 'prompt' ? '프롬프트(100_update_4.sql)' : '제목(100_update_3.sql)')).join('·')} 칸은 선생님이 SQL을 실행하면 저장돼요.`, 'info');
             else toast('포스터를 저장했어요.', 'ok');
             galleryRefresh();
         } catch (err) {
             toast(friendlyError(err), 'error');
             btn.disabled = false;
             btn.textContent = '저장';
-        }
-    });
-}
-
-// 별점 (익명, 1~5점 × 3기준)
-function openRating(posterId) {
-    const p = APP.posters.find((x) => x.id === posterId);
-    if (!p) return;
-    const old = GAL.mine.get(posterId) || {};
-    const scores = { aesthetic: old.aesthetic || 0, creativity: old.creativity || 0, solving: old.solving || 0 };
-    const m = openModal({
-        title: `⭐ ${p.team}조${p.title ? ` · ${esc(p.title)}` : ''} 별점`,
-        size: 'small',
-        body: `<p class="muted small">이름 없이 저장돼요. 결과가 공개되기 전까지 바꿀 수 있어요.</p>
-            ${CRITERIA.map(([k, l]) => `<div class="rate-row"><span>${l}</span><div class="star-input" data-k="${k}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-n="${n}" aria-label="${n}점">★</button>`).join('')}</div></div>`).join('')}
-            <div class="row-end"><button class="btn btn-primary btn-lg" id="rate-save">저장</button></div>`,
-    });
-    const paint = () =>
-        m.body.querySelectorAll('.star-input').forEach((row) => {
-            row.querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.n) <= scores[row.dataset.k]));
-        });
-    m.body.querySelectorAll('.star-input').forEach((row) =>
-        row.addEventListener('click', (e) => {
-            const b = e.target.closest('[data-n]');
-            if (!b) return;
-            scores[row.dataset.k] = Number(b.dataset.n);
-            paint();
-        })
-    );
-    paint();
-    $('rate-save').addEventListener('click', async () => {
-        if (CRITERIA.some(([k]) => !scores[k])) return toast('세 가지 모두 별점을 골라 주세요.', 'error');
-        try {
-            await API.rate(posterId, scores);
-            m.close();
-            toast('별점을 저장했어요.', 'ok');
-            galleryRefresh();
-        } catch (err) {
-            toast(friendlyError(err), 'error');
         }
     });
 }
@@ -227,7 +266,7 @@ function openPresentation(team, { single = false } = {}) {
         wrap.innerHTML = `<button class="present-x" aria-label="닫기">✕</button>
             <button class="present-nav prev" aria-label="이전">‹</button>
             <div class="present-img"><img src="${esc(p.image_url)}" alt="${p.team}조 포스터"></div>
-            <aside class="present-side"><h2>${p.team}조${p.title ? `<br><span>${esc(p.title)}</span>` : ''}</h2>${p.headline ? `<h3 class="present-headline">${esc(p.headline)}</h3>` : ''}<p>${esc(p.description || '')}</p></aside>
+            <aside class="present-side"><h2>${p.team}조${p.title ? `<br><span>${esc(p.title)}</span>` : ''}</h2>${p.headline ? `<h3 class="present-headline">${esc(p.headline)}</h3>` : ''}<p>${esc(p.description || '')}</p>${p.prompt ? `<details class="poster-prompt"><summary>🪄 사용한 프롬프트</summary><p>${esc(p.prompt)}</p></details>` : ''}</aside>
             <button class="present-nav next" aria-label="다음">›</button>`;
         wrap.querySelector('.present-x').onclick = close;
         wrap.querySelector('.prev').onclick = () => move(-1);

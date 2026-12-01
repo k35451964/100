@@ -4,7 +4,7 @@
 // ⚠️ 생물 기록·키워드·포스터·별점은 모두 가짜(예시)입니다.
 
 const DemoAPI = (() => {
-    const STORE_KEY = 'hb100_demo_v4'; // 예시 데이터 형식이 바뀌면 숫자를 올림
+    const STORE_KEY = 'hb100_demo_v5'; // 예시 데이터 형식이 바뀌면 숫자를 올림
     const USER_KEY = 'hb100_demo_user';
     const CENTER = { lat: 35.8906, lon: 128.6121 }; // 예시 캠퍼스
     const listeners = new Set();
@@ -53,6 +53,7 @@ const DemoAPI = (() => {
             title,
             headline,
             description,
+            prompt: `아주 먼 미래 우리 학교에서 (${headline}) 때문에 생긴 모습을 위에, (해결 방안)을 실천하는 모습을 아래에 그린 포스터. 밝은 색, 글자는 넣지 말 것`,
             image_url: `demo/poster-${i + 1}.png`,
             image_path: null,
             updated_at: new Date().toISOString(),
@@ -69,6 +70,12 @@ const DemoAPI = (() => {
         });
         return {
             predictions: seedPredictions(),
+            notes: seedNotes(),
+            reps: [
+                { classroom_id: 1, team: 1, user_id: STUDENTS[0].id },
+                { classroom_id: 1, team: 3, user_id: STUDENTS[2].id },
+            ],
+            feedback: seedFeedback(),
             nextId: 1000,
             classrooms: [
                 {
@@ -99,13 +106,39 @@ const DemoAPI = (() => {
         };
     }
 
-    // 다른 조의 예측 예시 (2조·5조는 비워 둠: 직접 해 보기)
+    // 다른 조의 예측 예시 (2조·5조는 비워 둠: 직접 해 보기). 형식: '이름::변화::근거'
     function seedPredictions() {
         const at = new Date().toISOString();
         return [
-            { classroom_id: 1, team: 1, species: ['소나무::gone', '왕벚나무::gone', '개나리::gone'], reason: '아파트와 마트가 들어서면 나무가 베일 것 같아서', updated_at: at },
-            { classroom_id: 1, team: 3, species: ['양봉꿀벌::gone', '배추흰나비::gone', '네발나비::gone'], reason: '더워지고 꽃이 줄면 곤충이 먼저 사라질 것 같아서', updated_at: at },
-            { classroom_id: 1, team: 4, species: ['개망초::gone', '강아지풀::gone', '토끼풀::gone'], reason: '풀밭과 화단 자리를 주차장과 상가가 덮을 것 같아서', updated_at: at },
+            { classroom_id: 1, team: 1, species: ['소나무::declined::지금도 그늘진 곳에만 있어서 더워지면 못 견딜 것 같다', '왕벚나무::gone::가로수 자리에 아파트가 들어설 것 같다', '개나리::survived::지도 곳곳에 많이 기록돼 있다'], reason: '', updated_at: at },
+            { classroom_id: 1, team: 3, species: ['양봉꿀벌::gone::더워지고 꽃이 줄면 먼저 사라질 것 같다', '배추흰나비::declined::화단이 줄어든다', '네발나비::gone::기록이 적고 서늘한 날에 보였다'], reason: '', updated_at: at },
+            { classroom_id: 1, team: 4, species: ['개망초::gone::풀밭 자리에 주차장이 들어설 것 같다', '강아지풀::survived::어디에나 있다', '토끼풀::increased::더운 곳에서도 잘 자란다'], reason: '', updated_at: at },
+        ];
+    }
+
+    // 조사 노트·인과 사슬 예시 (다른 조 학생들 + 2조 조원 두 명). 학생07(나)은 비워 둠
+    function seedNotes() {
+        const at = new Date().toISOString();
+        const n = (i, factor, note, chain = {}) => ({ classroom_id: 1, user_id: STUDENTS[i].id, nickname: STUDENTS[i].nickname, team: STUDENTS[i].team, factor, note, chain, updated_at: at });
+        return [
+            n(0, 'green', { finding: '녹지가 줄면 그늘과 증발이 줄어 기온이 오른다', source: '참고 자료: 도시숲이 기온을 낮춘다', species: '소나무 기록이 아파트 자리에서 사라졌다' }, { cause: '아파트·주차장이 녹지를 덮었다', causeBasis: '학교 주변 녹지 −17%', change: '그늘·증발이 줄어 기온이 오른다', changeBasis: '도시숲은 도심보다 1.5~1.8℃ 낮음 (국립산림과학원)', effect: '그 자리에 살던 소나무 기록이 사라졌다', effectBasis: '비교 화면: 사라진 종' }),
+            n(5, 'global', { finding: '온실가스가 지구의 열을 붙잡아 지구 전체 기온이 오른다', source: '기상청 대구 전망보고서', species: '따뜻한 곳에 사는 남방노랑나비가 새로 왔다' }, { cause: '전 세계가 온실가스를 계속 많이 내뿜는다', causeBasis: '고탄소 시나리오(SSP5-8.5)', change: '대구 북구 기온 +6.4℃', changeBasis: '기상청 「대구광역시 기후변화 전망보고서」', effect: '견딘 기온 범위를 넘은 개망초가 줄고, 남방노랑나비가 새로 왔다', effectBasis: '비교 화면: 줄어든 종, 새로 온 종' }),
+            n(10, 'heat', { finding: '건물과 아스팔트가 열을 품어 도심이 더 덥다', source: '참고 자료: 대구의 도시 열섬', species: '우리 학교 열섬은 +0.1℃로 작다' }),
+            n(2, 'impervious', { finding: '불투수면은 물을 증발시키지 못해 지표면 온도가 높다', source: '뉴스1 기사', species: '화단 자리 토끼풀이 사라졌다' }, { cause: '상가와 도로가 흙을 덮었다', causeBasis: '건물·아스팔트로 덮인 땅 +4.3%p', change: '지표면 온도가 오르고 서식지가 없어진다', changeBasis: '불투수면 비율이 높을수록 지표면 온도가 높음', effect: '화단의 토끼풀이 사라졌다', effectBasis: '미래 지도의 ✕' }),
+            n(1, 'emitters', { finding: '시설이 내는 온실가스도 지구 전체 기온을 올린다', source: 'IPCC 요약 한글본', species: '왕벚나무가 줄었다' }),
+            n(11, 'green', { finding: '나무가 증산 작용으로 열을 식힌다', source: '교과서 64쪽', species: '왕벚나무 기록이 줄었다' }, { cause: '공원 자리 일부가 마트로 바뀌었다', causeBasis: '녹지 감소', change: '그늘이 줄어 더워진다', changeBasis: '', effect: '왕벚나무가 줄었다', effectBasis: '' }),
+        ];
+    }
+
+    // 포스터 피드백 예시 (생태지도 닉네임과 함께)
+    function seedFeedback() {
+        const at = new Date().toISOString();
+        const f = (id, posterTeam, i, body) => ({ id, poster_id: posterTeam, classroom_id: 1, author_id: STUDENTS[i].id, nickname: STUDENTS[i].nickname, team: STUDENTS[i].team, body, created_at: at });
+        return [
+            f(501, 1, 1, '녹지가 줄어든 숫자가 잘 보여서 심각성이 바로 이해돼요.'),
+            f(502, 1, 7, '해결 방안이 열섬에는 맞는데 온실가스에도 효과가 있을지 궁금해요.'),
+            f(503, 3, 3, '+7℃라는 숫자는 어디에서 나왔나요? 우리 지도에서는 +6.5℃였어요.'),
+            f(504, 4, 0, '시설 자리 밖에서 사라진 생물을 짚은 게 좋았어요.'),
         ];
     }
 
@@ -117,6 +150,9 @@ const DemoAPI = (() => {
             state = seedState();
         }
         if (!state.predictions) state.predictions = seedPredictions(); // 예전에 저장된 예시 상태
+        if (!state.notes) state.notes = seedNotes();
+        if (!state.reps) state.reps = [];
+        if (!state.feedback) state.feedback = seedFeedback();
     }
     function save(event) {
         try {
@@ -381,7 +417,7 @@ const DemoAPI = (() => {
         async posters(classroomId) {
             return clone(state.posters.filter((p) => p.classroom_id === classroomId));
         },
-        async savePoster(classroomId, team, { title, headline = '', description, file, old }) {
+        async savePoster(classroomId, team, { title, headline = '', description, prompt = '', file, old }) {
             let image_url = old ? old.image_url : '';
             if (file) {
                 image_url = await new Promise((resolve) => {
@@ -395,14 +431,57 @@ const DemoAPI = (() => {
                 p = { id: state.nextId++, classroom_id: classroomId, team };
                 state.posters.push(p);
             }
-            Object.assign(p, { title, headline, description, image_url, image_path: null, updated_at: new Date().toISOString() });
+            Object.assign(p, { title, headline, description, prompt, image_url, image_path: null, updated_at: new Date().toISOString() });
             save({ table: 'posters', classroomId });
             return clone(p);
         },
         async deletePoster(poster) {
             state.posters = state.posters.filter((p) => p.id !== poster.id);
             state.ratings = state.ratings.filter((r) => r.poster_id !== poster.id);
+            state.feedback = state.feedback.filter((r) => r.poster_id !== poster.id);
             save({ table: 'posters', classroomId: poster.classroom_id });
+        },
+
+        async feedback(classroomId) {
+            return clone(state.feedback.filter((x) => x.classroom_id === classroomId));
+        },
+        async addFeedback(classroomId, posterId, body) {
+            const u = me();
+            const c = state.classrooms.find((x) => x.id === classroomId);
+            const p = state.posters.find((x) => x.id === posterId);
+            const m = state.members.find((x) => x.classroom_id === classroomId && x.user_id === u.id);
+            const teacher = c.teacher_id === u.id;
+            if (!teacher && (!m || m.team === p.team)) throw new Error('우리 조 포스터에는 피드백을 남길 수 없어요.');
+            state.feedback.push({ id: state.nextId++, poster_id: posterId, classroom_id: classroomId, author_id: u.id, nickname: teacher ? '선생님' : u.nickname, team: m ? m.team : null, body: String(body).slice(0, 300), created_at: new Date().toISOString() });
+            save({ table: 'feedback', classroomId });
+        },
+        async deleteFeedback(id) {
+            const x = state.feedback.find((r) => r.id === id);
+            state.feedback = state.feedback.filter((r) => r.id !== id);
+            save({ table: 'feedback', classroomId: x ? x.classroom_id : null });
+        },
+
+        async notes(classroomId) {
+            return clone(state.notes.filter((x) => x.classroom_id === classroomId));
+        },
+        async saveNote(classroomId, userId, { factor, note, chain }) {
+            const u = me();
+            const m = state.members.find((x) => x.classroom_id === classroomId && x.user_id === u.id);
+            let row = state.notes.find((x) => x.classroom_id === classroomId && x.user_id === u.id);
+            if (!row) {
+                row = { classroom_id: classroomId, user_id: u.id };
+                state.notes.push(row);
+            }
+            Object.assign(row, { nickname: m ? u.nickname : '선생님', team: m ? m.team : null, factor, note: clone(note), chain: clone(chain), updated_at: new Date().toISOString() });
+            save({ table: 'notes', classroomId });
+        },
+        async reps(classroomId) {
+            return clone(state.reps.filter((x) => x.classroom_id === classroomId));
+        },
+        async setRep(classroomId, team, userId) {
+            state.reps = state.reps.filter((x) => !(x.classroom_id === classroomId && x.team === team));
+            if (userId) state.reps.push({ classroom_id: classroomId, team, user_id: userId });
+            save({ table: 'notes', classroomId });
         },
         async myRatings(posterIds) {
             const u = me();
@@ -441,10 +520,12 @@ const DemoAPI = (() => {
                 });
         },
 
-        subscribe(classroomId, { onClassroom, onKeywords, onPosters, onMembers, onPredictions }) {
+        subscribe(classroomId, { onClassroom, onKeywords, onPosters, onMembers, onPredictions, onNotes, onFeedback }) {
             const fn = (e) => {
                 if (e.table === 'all') {
                     onPredictions && onPredictions(e);
+                    onNotes && onNotes(e);
+                    onFeedback && onFeedback(e);
                     onClassroom && onClassroom(e);
                     onKeywords && onKeywords(e);
                     onPosters && onPosters(e);
@@ -457,6 +538,8 @@ const DemoAPI = (() => {
                 if ((e.table === 'posters' || e.table === 'ratings') && onPosters) onPosters(e);
                 if (e.table === 'members' && onMembers) onMembers(e);
                 if (e.table === 'predictions' && onPredictions) onPredictions(e);
+                if (e.table === 'notes' && onNotes) onNotes(e);
+                if (e.table === 'feedback' && onFeedback) onFeedback(e);
             };
             listeners.add(fn);
             return () => listeners.delete(fn);

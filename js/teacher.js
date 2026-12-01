@@ -1,5 +1,5 @@
 'use strict';
-// 교사 관리 창: 학반 / 지도·기록 / 조 편성 / 키워드 분류 / 미래·발표
+// 교사 관리 창: 학반 / 지도·기록 / 조 편성 / 키워드 분류 / 미래·조사·발표
 
 const TP = { modal: null, tab: 'class', draft: null, clans: null };
 const TP_TABS = [
@@ -7,7 +7,7 @@ const TP_TABS = [
     ['source', '🗺️ 지도·기록'],
     ['teams', '👥 조 편성'],
     ['keywords', '🤖 키워드 분류'],
-    ['future', '🌍 미래·발표'],
+    ['future', '🌍 미래·조사·발표'],
 ];
 
 function openTeacherPanel(tab) {
@@ -45,7 +45,7 @@ async function saveClass(patch, msg = '저장했어요.') {
         const prevMode = APP.cls.mode;
         const updated = await API.updateClassroom(APP.cls.id, patch);
         Object.assign(APP.cls, updated);
-        if (APP.cls.mode !== prevMode) renderClassroom(); // 1차시 ↔ 2차시 화면 바꾸기
+        if (APP.cls.mode !== prevMode) renderClassroom(); // 키워드 화면 ↔ 지도 화면
         const keys = Object.keys(patch);
         if (keys.some((k) => DATA_KEYS.includes(k))) APP.data = null;
         if (keys.some((k) => DATA_KEYS.includes(k) || k === 'analysis' || k === 'future_seed')) APP.future = null;
@@ -69,10 +69,10 @@ async function renderTeacherPanel() {
                 <div class="tp-card">
                     <h3>수업 단계</h3>
                     <div class="seg big" id="mode-seg">
-                        <button data-mode="1" aria-pressed="${c.mode === 1}">1차시<br><small>키워드 쓰기만 보임</small></button>
-                        <button data-mode="2" aria-pressed="${c.mode === 2}">2차시<br><small>지도·비교·발표</small></button>
+                        <button data-mode="1" aria-pressed="${c.mode === 1}">키워드 화면<br><small>1차시 동기 유발: 키워드 쓰기만 보임</small></button>
+                        <button data-mode="2" aria-pressed="${c.mode === 2}">지도 화면<br><small>예측·미래 보기·조사·인과 사슬·발표</small></button>
                     </div>
-                    <p class="muted small">바꾸면 학생 화면도 바로 바뀌어요.</p>
+                    <p class="muted small">바꾸면 학생 화면도 바로 바뀌어요. 1차시 키워드를 다 모으면 지도 화면으로 바꿔 예측을 시작해요.</p>
                 </div>
                 <form class="tp-card form" id="class-form">
                     <h3>학반 정보</h3>
@@ -82,13 +82,13 @@ async function renderTeacherPanel() {
                 </form>
                 <div class="tp-card danger-zone">
                     <h3>학반 지우기</h3>
-                    <p class="muted small">키워드·조·포스터·별점이 모두 지워져요. 생태지도 기록은 그대로예요.</p>
+                    <p class="muted small">키워드·조·예측·조사 노트·포스터·피드백이 모두 지워져요. 생태지도 기록은 그대로예요.</p>
                     <button class="btn btn-danger" id="class-delete">학반 지우기</button>
                 </div>
             </div>`;
         $('mode-seg').addEventListener('click', (e) => {
             const b = e.target.closest('[data-mode]');
-            if (b && Number(b.dataset.mode) !== c.mode) saveClass({ mode: Number(b.dataset.mode) }, `${b.dataset.mode}차시 화면으로 바꿨어요.`).then(() => renderTeacherPanel());
+            if (b && Number(b.dataset.mode) !== c.mode) saveClass({ mode: Number(b.dataset.mode) }, `${b.dataset.mode === '1' ? '키워드' : '지도'} 화면으로 바꿨어요.`).then(() => renderTeacherPanel());
         });
         $('class-form').addEventListener('submit', (e) => {
             e.preventDefault();
@@ -131,14 +131,14 @@ async function renderTeacherPanel() {
                     <label>이 날짜부터<input type="date" name="from" value="${c.date_from || ''}"></label>
                     <label>이 날짜까지<input type="date" name="to" value="${c.date_to || ''}"></label>
                 </div>
-                <p class="muted small">1차시에 기록한 날만 고르면 그날의 생태지도가 '지금'이 돼요. 비우면 모든 날.</p>
+                <p class="muted small">생태지도를 만든 날(1단원 탐구 활동)만 고르면 그날의 생태지도가 '지금'이 돼요. 비우면 모든 날.</p>
                 <h3>지도 범위 (학교)</h3>
                 <p>가운데: <b id="center-text">${center}</b></p>
                 <div class="row">
                     <button type="button" class="btn" id="center-from-map" ${APP.screen === 'map' && MS.map ? '' : 'disabled'}>지금 지도 가운데로 정하기</button>
                     <button type="button" class="btn" id="center-reset">기록들의 가운데로</button>
                 </div>
-                <p class="muted small">2차시 화면에서 지도를 학교로 옮긴 뒤 누르세요.</p>
+                <p class="muted small">지도 화면에서 지도를 학교로 옮긴 뒤 누르세요.</p>
                 <label>반지름 (m)<input type="number" name="radius" min="100" max="3000" step="50" value="${c.radius_m}"></label>
                 <button class="btn btn-primary btn-lg" type="submit">저장하고 다시 불러오기</button>
             </form>`;
@@ -247,7 +247,7 @@ async function renderTeacherPanel() {
                                 <td><button class="btn btn-small btn-danger" data-delkw="${esc(g.key)}" title="이 키워드 지우기">🗑</button></td></tr>`;
                           })
                           .join('')}</tbody></table></div>`
-                    : '<p class="muted">아직 키워드가 없어요. 1차시 화면에서 학생들이 쓰면 여기에 모여요.</p>'
+                    : '<p class="muted">아직 키워드가 없어요. 키워드 화면에서 학생들이 쓰면 여기에 모여요.</p>'
             }`;
         TP.draft = draft;
         body.querySelectorAll('tr[data-key]').forEach((tr) => {
@@ -311,13 +311,9 @@ async function renderTeacherPanel() {
     }
 
     if (TP.tab === 'future') {
-        let results = [];
-        try {
-            results = await API.results(c.id);
-        } catch (_) {
-            results = [];
-        }
-        if (TP.tab !== 'future') return;
+        const teams = Array.from({ length: c.team_count }, (_, i) => i + 1);
+        const fbReady = Array.isArray(APP.feedback);
+        const notesN = Array.isArray(APP.notes) ? APP.notes.length : null;
         body.innerHTML = `
             <div class="tp-grid">
                 <div class="tp-card">
@@ -329,24 +325,41 @@ async function renderTeacherPanel() {
                     <button class="btn" id="tp-reseed">🔀 시설 배치 다시 섞기</button>
                 </div>
                 <div class="tp-card">
-                    <h3>🏆 발표 별점</h3>
-                    <label class="switch"><input type="checkbox" id="tp-results" ${c.results_open ? 'checked' : ''}> 결과(평균·순위) 모두에게 공개</label>
-                    <p class="muted small">공개하면 별점 주기가 닫혀요. 누가 몇 점을 줬는지는 선생님도 볼 수 없어요.</p>
-                    <table class="data"><thead><tr><th>조</th><th>별점 수</th><th>평균</th></tr></thead><tbody>${
-                        results.length ? results.map((r) => `<tr><td>${r.team}조 ${esc(r.title || '')}</td><td>${r.raters}</td><td>${r.raters ? Number(r.total).toFixed(2) : '-'}</td></tr>`).join('') : '<tr><td colspan="3" class="muted">올라온 포스터가 없어요</td></tr>'
-                    }</tbody></table>
+                    <h3>📝 조사 노트 · 인과 사슬</h3>
+                    ${notesN === null ? '<p class="warn small">supabase/100_update_4.sql 을 실행해야 쓸 수 있어요.</p>' : `<p class="muted small">노트를 쓴 학생 ${notesN}명</p>`}
+                    <div class="row"><button class="btn" id="tp-notes">📝 요인별 조사 노트</button><button class="btn" id="tp-chains">🔗 조별 인과 사슬</button></div>
+                </div>
+                <div class="tp-card">
+                    <h3>💬 포스터 피드백</h3>
+                    ${
+                        fbReady
+                            ? `<table class="data"><thead><tr><th>조</th><th>포스터</th><th>받은 피드백</th></tr></thead><tbody>${teams
+                                  .map((t) => {
+                                      const p = APP.posters.find((x) => x.team === t);
+                                      return `<tr><td>${t}조</td><td>${p ? esc(p.title || '올림') : '<span class="muted">없음</span>'}</td><td>${p ? APP.feedback.filter((f) => f.poster_id === p.id).length : '-'}</td></tr>`;
+                                  })
+                                  .join('')}</tbody></table>
+                               <button class="btn btn-primary" id="tp-fb-board">📋 조별 피드백 모아 보기</button>`
+                            : '<p class="warn small">supabase/100_update_4.sql 을 실행해야 피드백을 쓸 수 있어요.</p>'
+                    }
                 </div>
             </div>`;
         $('tp-play').addEventListener('click', async () => {
             if (!c.analysis && !(await confirmBox('키워드 분류를 저장하지 않았어요. 단어 규칙으로 임시 분류한 채로 재생할까요?', '재생'))) return;
             TP.modal.close();
-            if (c.mode !== 2) await saveClass({ mode: 2 }, '2차시 화면으로 바꿨어요.');
+            if (c.mode !== 2) await saveClass({ mode: 2 }, '지도 화면으로 바꿨어요.');
             const wait = () => (MS.map ? Promise.resolve() : sleep(300).then(wait));
             await wait();
             playFuture();
         });
         $('tp-future-open').addEventListener('change', (e) => saveClass({ future_open: e.target.checked }, e.target.checked ? '학생에게 미래 지도를 열었어요.' : '미래 지도를 다시 닫았어요.'));
-        $('tp-results').addEventListener('change', (e) => saveClass({ results_open: e.target.checked }, e.target.checked ? '결과를 공개했어요.' : '결과를 다시 숨겼어요.'));
+        const go = (fn) => () => {
+            TP.modal.close();
+            fn();
+        };
+        if ($('tp-notes')) $('tp-notes').addEventListener('click', go(() => openNotes('note')));
+        if ($('tp-chains')) $('tp-chains').addEventListener('click', go(() => openNotes('chain')));
+        if ($('tp-fb-board')) $('tp-fb-board').addEventListener('click', go(openFeedbackBoard));
         $('tp-reseed').addEventListener('click', async () => {
             if (await confirmBox('키워드 시설의 위치를 새로 섞을까요? 학생 화면의 미래 지도도 바뀌어요.', '섞기')) saveClass({ future_seed: Math.floor(Math.random() * 1e6) }, '배치를 새로 섞었어요.');
         });

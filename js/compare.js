@@ -1,7 +1,7 @@
 'use strict';
-// 시뮬레이션 전과 비교 (2차시 전개 1)
+// 시뮬레이션 전과 비교 (요인 조사·인과 사슬에서 증거 생물 찾기)
 //   기본: (가) 두 지도 (나) 종류별 숫자 (다) 종 목록
-//   펼쳐 보기: (마) 우리 동네 환경 (바) 근거 자료 (라) 개화 시기
+//   펼쳐 보기: 참고 자료(요약 + 원문) · (마) 우리 동네 환경 · (라) 개화 시기 · (바) 계산 근거
 // 종 카드에는 '원인'을 쓰지 않고 '특성'(같은 계절에 관찰된 기온 등)만 보여 줍니다. 원인은 학생이 추론합니다.
 
 const CMP = { metric: 'species', list: 'gone' };
@@ -24,7 +24,7 @@ async function openCompare() {
         <section class="cmp-sec">
             <h3>두 생태지도</h3>
             <div class="mini-maps">
-                <figure><figcaption>지금 (1차시 기록)</figcaption><svg class="mini" id="mini-now" viewBox="0 0 400 400" role="img" aria-label="지금 생태지도"></svg></figure>
+                <figure><figcaption>지금 (우리 생태지도 기록)</figcaption><svg class="mini" id="mini-now" viewBox="0 0 400 400" role="img" aria-label="지금 생태지도"></svg></figure>
                 <figure><figcaption>${esc(SCENARIO.short)} (시뮬레이션)</figcaption><svg class="mini" id="mini-future" viewBox="0 0 400 400" role="img" aria-label="미래 생태지도"></svg></figure>
             </div>
             <div class="map-legend inline"><span><i class="lg lg-ok"></i>생물</span><span><i class="lg lg-gone">✕</i>사라진 생물</span><span><i class="lg lg-new">★</i>새로 온 생물</span><span><i class="lg lg-fac"></i>새로 생긴 시설</span></div>
@@ -41,9 +41,10 @@ async function openCompare() {
             <div class="tabs-row" id="list-tabs"></div>
             <div class="species-grid" id="species-grid"></div>
         </section>
+        <details class="cmp-more refs-more"><summary>📚 참고 자료 — 예측 보고서와 자료의 요약 · 원문 링크</summary><p class="muted small">요약을 먼저 읽고, 더 알고 싶으면 원문을 열어 직접 확인하세요.</p><div id="ref-list"></div></details>
         <details class="cmp-more"><summary>🏘️ 우리 동네 환경은 어떻게 바뀌었을까?</summary><div id="env-table"></div></details>
         <details class="cmp-more"><summary>🌸 봄꽃은 언제 필까?</summary><div id="pheno-table"></div></details>
-        <details class="cmp-more"><summary>📚 이 시뮬레이션의 근거 자료</summary><div id="source-list"></div></details>`,
+        <details class="cmp-more"><summary>🧮 이 시뮬레이션은 이렇게 계산했어요</summary><div id="source-list"></div></details>`,
     });
     drawMini($('mini-now'), f, false);
     drawMini($('mini-future'), f, true);
@@ -57,6 +58,7 @@ async function openCompare() {
     renderSpeciesLists(f);
     renderEnv(f);
     renderPheno(f);
+    $('ref-list').innerHTML = referencesHtml();
     $('source-list').innerHTML = SOURCES.map((s) => `<div class="source"><b>${esc(s.title)}</b><p>${esc(s.body)}</p><span class="muted small">출처: ${esc(s.from)}</span></div>`).join('');
     return m;
 }

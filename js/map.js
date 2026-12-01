@@ -2,9 +2,11 @@
 // 지도: 카카오맵 (못 불러오면 간단한 점 지도로 대신)
 //
 // 화면 코드는 map.render(view) 로 지금 보여 줄 모습만 넘깁니다.
-//   view.records    [{ id, lat, lon, type, name, state }]   state: 'now' | 'ok' | 'gone' | 'hidden'
-//   view.facilities [{ key, lat, lon, radius, emoji, text, count, green, visible }]
-//   view.newcomers  [{ id, lat, lon, name, type, visible }]
+//   view.records    [{ id, lat, lon, type, name, state, hl }]   state: 'now' | 'ok' | 'partial' | 'gone' | 'hidden'
+//   view.facilities [{ key, lat, lon, radius, emoji, text, count, green, visible, hl }]
+//   view.newcomers  [{ id, lat, lon, name, type, visible, hl }]
+//   hl: '' | 'on' | 'dim' (알림 요인·시설을 눌렀을 때 관련 생물 강조)
+// onFacility(key): 시설을 누르면 (시뮬레이터 탐색)
 //   view.area       { lat, lon, radius } (선택: 학교 범위 원)
 
 function kakaoReady(timeoutMs = 5000) {
@@ -23,12 +25,12 @@ function kakaoReady(timeoutMs = 5000) {
     });
 }
 
-async function createMap(el, { center, radius = 500, onPick = null, interactive = true } = {}) {
+async function createMap(el, { center, radius = 500, onPick = null, onFacility = null, interactive = true } = {}) {
     const hasKakao = await libReady('lib-kakao', () => !!(window.kakao && kakao.maps), 5000);
     const ok = hasKakao && (await kakaoReady());
     if (ok) {
         try {
-            return createKakaoMap(el, { center, radius, onPick, interactive });
+            return createKakaoMap(el, { center, radius, onPick, onFacility, interactive });
         } catch (err) {
             console.warn('카카오 지도를 만들지 못했어요:', err);
         }
@@ -36,16 +38,16 @@ async function createMap(el, { center, radius = 500, onPick = null, interactive 
     // 카카오가 안 되면 OpenStreetMap 지도 (카카오 개발자 콘솔에 이 주소가 등록되기 전 등)
     if (await libReady('lib-leaflet', () => !!(window.L && L.map), 5000)) {
         try {
-            return createLeafletMap(el, { center, radius, onPick, interactive });
+            return createLeafletMap(el, { center, radius, onPick, onFacility, interactive });
         } catch (err) {
             console.warn('OpenStreetMap 지도를 만들지 못해 간단한 지도로 보여 줍니다:', err);
         }
     }
-    return createSvgMap(el, { center, radius, onPick });
+    return createSvgMap(el, { center, radius, onPick, onFacility });
 }
 
 // ===== OpenStreetMap (Leaflet) =====
-function createLeafletMap(el, { center, radius, onPick, interactive }) {
+function createLeafletMap(el, { center, radius, onPick, onFacility, interactive }) {
     el.innerHTML = '';
     const map = L.map(el, {
         zoomControl: interactive,
@@ -106,7 +108,7 @@ function createLeafletMap(el, { center, radius, onPick, interactive }) {
                         if (onPick) o.shape.on('click', () => onPick(r));
                     }
                     if (o.shapeKey !== look.key) {
-                        o.shape.setStyle({ color: look.color, weight: look.weight, opacity: 0.9, dashArray: look.gone ? '5 5' : null, fillColor: look.color, fillOpacity: look.fillOpacity });
+                        o.shape.setStyle({ color: look.color, weight: look.weight, opacity: look.opacity, dashArray: look.gone ? '5 5' : null, fillColor: look.color, fillOpacity: look.fillOpacity });
                         o.shapeKey = look.key;
                     }
                     const showShape = r.state !== 'hidden';
@@ -119,12 +121,16 @@ function createLeafletMap(el, { center, radius, onPick, interactive }) {
             (view.facilities || []).forEach((f) => {
                 let o = facs.get(f.key);
                 if (!o) {
-                    const circle = L.circle([f.lat, f.lon], { radius: f.radius, color: f.green ? '#15803d' : '#475569', weight: 1, fillColor: f.green ? '#22c55e' : '#64748b', fillOpacity: f.green ? 0.3 : 0.55, interactive: false });
+                    const circle = L.circle([f.lat, f.lon], { radius: f.radius, color: f.green ? '#15803d' : '#475569', weight: 1, fillColor: f.green ? '#22c55e' : '#64748b', fillOpacity: f.green ? 0.3 : 0.55, interactive: !!onFacility });
                     const label = L.marker([f.lat, f.lon], {
-                        icon: icon(`<div class="fac${f.green ? ' fac-green' : ''}"><span class="fac-emoji">${f.emoji}</span><span class="fac-text">${esc(f.text)}</span>${f.count > 1 ? `<span class="fac-count">×${f.count}</span>` : ''}</div>`),
-                        interactive: false,
+                        icon: icon(`<div class="${facClass(f)}"><span class="fac-emoji">${f.emoji}</span><span class="fac-text">${esc(f.text)}</span>${f.count > 1 ? `<span class="fac-count">×${f.count}</span>` : ''}</div>`),
+                        interactive: !!onFacility,
                         zIndexOffset: 1000,
                     });
+                    if (onFacility) {
+                        circle.on('click', () => onFacility(f.key));
+                        label.on('click', () => onFacility(f.key));
+                    }
                     o = { circle, label, shown: false };
                     facs.set(f.key, o);
                 }
@@ -137,6 +143,13 @@ function createLeafletMap(el, { center, radius, onPick, interactive }) {
                         o.label.remove();
                     }
                     o.shown = f.visible;
+                }
+                const fnode = o.label.getElement() && o.label.getElement().querySelector('.fac');
+                if (fnode && fnode.className !== facClass(f)) fnode.className = facClass(f);
+                const fo = f.hl === 'dim' ? 0.2 : f.green ? 0.3 : 0.55;
+                if (o.fo !== fo) {
+                    o.circle.setStyle({ fillOpacity: fo, color: f.hl === 'on' ? '#e11d48' : f.green ? '#15803d' : '#475569', weight: f.hl === 'on' ? 3 : 1 });
+                    o.fo = fo;
                 }
             });
             (view.newcomers || []).forEach((n) => {
@@ -151,6 +164,9 @@ function createLeafletMap(el, { center, radius, onPick, interactive }) {
                     n.visible ? o.m.addTo(map) : o.m.remove();
                     o.shown = n.visible;
                 }
+                const nnode = o.m.getElement() && o.m.getElement().querySelector('.newcomer');
+                const ncls = `newcomer${n.hl ? ` hl-${n.hl}` : ''}`;
+                if (nnode && nnode.className !== ncls) nnode.className = ncls;
             });
         },
         clear() {
@@ -173,19 +189,25 @@ function createLeafletMap(el, { center, radius, onPick, interactive }) {
 }
 
 function dotClass(r) {
-    return `dot dot-${r.state}`;
+    return `dot dot-${r.state}${r.hl ? ` hl-${r.hl}` : ''}`;
+}
+function facClass(f) {
+    return `fac${f.green ? ' fac-green' : ''}${f.hl ? ` fac-${f.hl}` : ''}${f.click ? ' fac-click' : ''}`;
 }
 
 // 선·면 기록의 모양 (생태지도와 같게: 면은 종류 색 40% 채움, 선은 굵은 선 / 사라지면 회색 점선 / 일부만 남으면 옅은 점선)
 function shapeLook(r) {
     const gone = r.state === 'gone';
     const partial = r.state === 'partial';
-    const color = gone ? '#9ca3af' : TYPE_COLOR[r.type] || '#64748b';
-    return { key: `${r.state}`, color, gone: gone || partial, fillOpacity: gone ? 0.18 : partial ? 0.2 : 0.4, weight: r.shape === 'area' ? 2 : 4 };
+    const color = r.hl === 'on' ? '#e11d48' : gone ? '#9ca3af' : TYPE_COLOR[r.type] || '#64748b';
+    const dim = r.hl === 'dim' ? 0.35 : 1;
+    const fillOpacity = (gone ? 0.18 : partial ? 0.2 : 0.4) * dim;
+    const weight = (r.shape === 'area' ? 2 : 4) + (r.hl === 'on' ? 2 : 0);
+    return { key: `${r.state}|${r.hl || ''}`, color, gone: gone || partial, fillOpacity, weight, opacity: 0.9 * dim };
 }
 
 // ===== 카카오맵 =====
-function createKakaoMap(el, { center, radius, onPick, interactive }) {
+function createKakaoMap(el, { center, radius, onPick, onFacility, interactive }) {
     el.innerHTML = '';
     const map = new kakao.maps.Map(el, {
         center: new kakao.maps.LatLng(center.lat, center.lon),
@@ -317,7 +339,7 @@ function createKakaoMap(el, { center, radius, onPick, interactive }) {
                         if (onPick) kakao.maps.event.addListener(o.shapeObj, 'click', () => onPick(r));
                     }
                     if (o.shapeKey !== look.key) {
-                        const opts = { strokeColor: look.color, strokeWeight: look.weight, strokeOpacity: 0.9, strokeStyle: look.gone ? 'shortdash' : 'solid' };
+                        const opts = { strokeColor: look.color, strokeWeight: look.weight, strokeOpacity: look.opacity, strokeStyle: look.gone ? 'shortdash' : 'solid' };
                         if (r.shape === 'area') Object.assign(opts, { fillColor: look.color, fillOpacity: look.fillOpacity });
                         o.shapeObj.setOptions(opts);
                         o.shapeKey = look.key;
@@ -363,16 +385,26 @@ function createKakaoMap(el, { center, radius, onPick, interactive }) {
                         zIndex: 1,
                     });
                     const node = document.createElement('div');
-                    node.className = `fac${f.green ? ' fac-green' : ''}`;
+                    node.className = facClass(f);
                     node.innerHTML = `<span class="fac-emoji">${f.emoji}</span><span class="fac-text">${esc(f.text)}</span>${f.count > 1 ? `<span class="fac-count">×${f.count}</span>` : ''}`;
-                    const label = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(f.lat, f.lon), content: node, xAnchor: 0.5, yAnchor: 0.5, zIndex: 5 });
-                    o = { circle, label, shown: false };
+                    const label = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(f.lat, f.lon), content: node, xAnchor: 0.5, yAnchor: 0.5, zIndex: 5, clickable: !!onFacility });
+                    if (onFacility) {
+                        node.addEventListener('click', () => onFacility(f.key));
+                        kakao.maps.event.addListener(circle, 'click', () => onFacility(f.key));
+                    }
+                    o = { circle, label, node, shown: false };
                     facs.set(f.key, o);
                 }
                 if (f.visible !== o.shown) {
                     o.circle.setMap(f.visible ? map : null);
                     o.label.setMap(f.visible ? map : null);
                     o.shown = f.visible;
+                }
+                if (o.node.className !== facClass(f)) o.node.className = facClass(f);
+                const fo = f.hl === 'dim' ? 0.2 : f.green ? 0.3 : 0.55;
+                if (o.fo !== fo) {
+                    o.circle.setOptions({ fillOpacity: fo, strokeColor: f.hl === 'on' ? '#e11d48' : f.green ? '#15803d' : '#475569', strokeWeight: f.hl === 'on' ? 3 : 1 });
+                    o.fo = fo;
                 }
             });
             facs.forEach((o, key) => {
@@ -389,13 +421,15 @@ function createKakaoMap(el, { center, radius, onPick, interactive }) {
                     node.className = 'newcomer';
                     node.innerHTML = `★<span>${esc(n.name)}</span>`;
                     if (onPick) node.addEventListener('click', () => onPick({ ...n, state: 'new' }));
-                    o = { ov: new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(n.lat, n.lon), content: node, xAnchor: 0.5, yAnchor: 0.5, clickable: true, zIndex: 6 }), shown: false };
+                    o = { ov: new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(n.lat, n.lon), content: node, xAnchor: 0.5, yAnchor: 0.5, clickable: true, zIndex: 6 }), node, shown: false };
                     news.set(n.id, o);
                 }
                 if (n.visible !== o.shown) {
                     o.ov.setMap(n.visible ? map : null);
                     o.shown = n.visible;
                 }
+                const ncls = `newcomer${n.hl ? ` hl-${n.hl}` : ''}`;
+                if (o.node.className !== ncls) o.node.className = ncls;
             });
         },
         clear() {
@@ -422,7 +456,7 @@ function createKakaoMap(el, { center, radius, onPick, interactive }) {
 }
 
 // ===== 간단한 점 지도 (SVG) =====
-function createSvgMap(el, { center, radius, onPick }) {
+function createSvgMap(el, { center, radius, onPick, onFacility }) {
     const NS = 'http://www.w3.org/2000/svg';
     el.innerHTML = '';
     const svg = document.createElementNS(NS, 'svg');
@@ -487,9 +521,15 @@ function createSvgMap(el, { center, radius, onPick }) {
                 label.textContent = `${f.emoji} ${f.text}`;
                 gFac.appendChild(circ);
                 gLabel.appendChild(label);
+                if (onFacility) {
+                    circ.addEventListener('click', () => onFacility(f.key));
+                    label.addEventListener('click', () => onFacility(f.key));
+                    circ.style.cursor = label.style.cursor = 'pointer';
+                }
                 o = { circ, label };
                 facNodes.set(f.key, o);
             }
+            o.circ.setAttribute('class', `svg-fac${f.green ? ' green' : ''}${f.hl ? ` hl-${f.hl}` : ''}`);
             const p = project(f);
             o.circ.setAttribute('cx', p.x);
             o.circ.setAttribute('cy', p.y);
@@ -511,7 +551,7 @@ function createSvgMap(el, { center, radius, onPick }) {
             }
             const p = project(r);
             node.setAttribute('transform', `translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`);
-            node.setAttribute('class', `svg-dot svg-${r.state}`);
+            node.setAttribute('class', `svg-dot svg-${r.state}${r.hl ? ` hl-${r.hl}` : ''}`);
             if (r.coords) {
                 let sh = shapeNodes.get(r.id);
                 if (!sh) {
@@ -527,6 +567,7 @@ function createSvgMap(el, { center, radius, onPick }) {
                 sh.setAttribute('stroke-dasharray', look.gone ? '5 4' : '');
                 sh.setAttribute('fill', r.shape === 'area' ? look.color : 'none');
                 sh.setAttribute('fill-opacity', look.fillOpacity);
+                sh.setAttribute('stroke-opacity', look.opacity);
                 sh.setAttribute('stroke-linecap', 'round');
                 sh.style.display = r.state === 'hidden' ? 'none' : '';
             }
@@ -544,6 +585,7 @@ function createSvgMap(el, { center, radius, onPick }) {
             const p = project(n);
             node.setAttribute('x', p.x);
             node.setAttribute('y', p.y);
+            node.setAttribute('class', `svg-new${n.hl ? ` hl-${n.hl}` : ''}`);
             node.style.display = n.visible ? '' : 'none';
         });
     }
