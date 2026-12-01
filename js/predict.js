@@ -45,12 +45,12 @@ function predictCandidates() {
 // 예측이 맞았는가: 사라짐 → 줄어듦 → 남음 → 늘어남 순서에서 같으면 ✔, 한 칸 차이면 △, 그보다 멀면 ✘
 function predictVerdict({ name, guess }) {
     const s = APP.future && APP.future.species.find((x) => x.name === name);
-    if (!s) return { cls: 'unknown', label: '기록 없음', hit: false, half: false };
+    if (!s) return { cls: 'unknown', mark: '?', actual: '기록 없음', hit: false, half: false };
     const actual = STATUS_LABEL[s.status] || s.status;
     const d = Math.abs(GUESS_ORDER.indexOf(guess) - GUESS_ORDER.indexOf(s.status));
-    if (d === 0) return { cls: 'right', label: `✔ ${actual}`, hit: true, half: false };
-    if (d === 1) return { cls: 'half', label: `△ 실제 ${actual}`, hit: false, half: true };
-    return { cls: 'no', label: `✘ 실제 ${actual}`, hit: false, half: false };
+    if (d === 0) return { cls: 'right', mark: '✔', actual, hit: true, half: false };
+    if (d === 1) return { cls: 'half', mark: '△', actual, hit: false, half: true };
+    return { cls: 'no', mark: '✘', actual, hit: false, half: false };
 }
 
 async function openPredict() {
@@ -100,7 +100,7 @@ function predictRefresh() {
     html += predictBoardHtml({ revealed: showResult });
     if (showResult && APP.future) {
         const by = (st) => APP.future.species.filter((s) => s.status === st).length;
-        html += `<p class="muted small">✔ 예측과 같음 · △ 한 단계 차이 (사라짐 ↔ 줄어듦 ↔ 남음 ↔ 늘어남) · ✘ 다름</p>`;
+        html += `<p class="pv-legend"><span class="pv-mark pv-right">✔</span> 예측과 같음 <span class="pv-mark pv-half">△</span> 한 단계 차이 (사라짐 ↔ 줄어듦 ↔ 남음 ↔ 늘어남) <span class="pv-mark pv-no">✘</span> 다름</p>`;
         html += `<p class="pred-actual">실제 결과: 사라짐 <b>${by('gone')}종</b> · 줄어듦 <b>${by('declined')}종</b> · 남음 <b>${by('survived')}종</b> · 늘어남 <b>${by('increased')}종</b> · 새로 옴 <b>${APP.future.newcomers.length}종</b></p>`;
         html += `<div class="row-end"><button type="button" class="btn" data-page="pred">← 조별 예측</button></div>`;
     } else if (revealed) {
@@ -255,7 +255,10 @@ function predictBoardHtml({ revealed, onlyTeam = null, compact = false }) {
                         ? `<ul class="pred-list">${list
                               .map((e) => {
                                   const v = revealed ? predictVerdict(e) : null;
-                                  return `<li><div class="pv-line"><span>${esc(e.name)} <span class="pv-guess">${guessLabel(e.guess)}</span></span>${v ? `<span class="pv pv-${v.cls}">${v.label}</span>` : ''}</div>${e.why ? `<p class="pv-why">💬 ${esc(e.why)}</p>` : ''}</li>`;
+                                  const line = v
+                                      ? `<div class="pv-line result"><span class="pv-mark pv-${v.cls}" aria-label="${v.hit ? '맞음' : v.half ? '한 단계 차이' : '다름'}">${v.mark}</span><b class="pv-name">${esc(e.name)}</b><span class="pv-flow">예측 <em>${guessLabel(e.guess)}</em> → 결과 <em class="pv-res pv-${v.cls}">${esc(v.actual)}</em></span></div>`
+                                      : `<div class="pv-line"><span>${esc(e.name)} <span class="pv-guess">${guessLabel(e.guess)}</span></span></div>`;
+                                  return `<li>${line}${e.why ? `<p class="pv-why${v ? ' indent' : ''}">💬 ${esc(e.why)}</p>` : ''}</li>`;
                               })
                               .join('')}</ul>${p.reason ? `<p class="pred-why">💬 ${esc(p.reason)}</p>` : ''}`
                         : '<p class="muted small">아직 예측하지 않았어요</p>'

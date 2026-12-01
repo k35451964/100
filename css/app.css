@@ -3250,3 +3250,89 @@ button.alert-card.active {
 .poster-info .poster-actions {
     margin-top: 0;
 }
+
+/* 예측 결과: ✔/△/✘ + 이름 + '예측 ○○ → 결과 ○○' 한 줄 */
+.pv-line.result {
+    display: grid;
+    grid-template-columns: 30px 1fr;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 2px;
+}
+.pv-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    font-size: 16px;
+    font-weight: 900;
+    line-height: 1;
+}
+.pv-mark.pv-right {
+    background: #16a34a;
+    color: #fff;
+}
+.pv-mark.pv-half {
+    background: #f59e0b;
+    color: #fff;
+}
+.pv-mark.pv-no {
+    background: #dc2626;
+    color: #fff;
+}
+.pv-mark.pv-unknown {
+    background: #cbd5e1;
+    color: #334155;
+}
+.pv-name {
+    font-size: 16px;
+}
+.pv-flow {
+    grid-column: 2;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--ink-3);
+    white-space: nowrap;
+}
+.pv-flow em {
+    font-style: normal;
+    font-weight: 700;
+    color: var(--ink-2);
+}
+.pv-flow em.pv-res {
+    padding: 1px 7px;
+    border-radius: 999px;
+    color: #fff;
+}
+.pv-flow em.pv-res.pv-right {
+    background: #16a34a;
+}
+.pv-flow em.pv-res.pv-half {
+    background: #f59e0b;
+}
+.pv-flow em.pv-res.pv-no {
+    background: #dc2626;
+}
+.pv-flow em.pv-res.pv-unknown {
+    background: #94a3b8;
+}
+.pv-why.indent {
+    margin-left: 38px;
+}
+.pv-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 10px 0 0;
+    font-size: 13px;
+    color: var(--ink-2);
+}
+.pv-legend .pv-mark {
+    width: 22px;
+    height: 22px;
+    font-size: 13px;
+    margin-left: 6px;
+}
