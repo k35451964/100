@@ -3336,3 +3336,92 @@ button.alert-card.active {
     font-size: 13px;
     margin-left: 6px;
 }
+
+/* 피드백 관점 (= 평가 기준 '시각화와 소통') */
+.fb-tip ol.fb-views {
+    margin: 6px 0 0;
+}
+.fb-views {
+    margin: 8px 0 12px;
+    padding-left: 22px;
+    display: grid;
+    gap: 4px;
+}
+.fb-views.compact {
+    font-size: 13px;
+}
+.fb-view {
+    display: inline-block;
+    padding: 0 8px;
+    margin-right: 4px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 900;
+    line-height: 20px;
+    white-space: nowrap;
+    color: #fff;
+    background: #64748b;
+}
+.fb-view.fv-data,
+.fb-pick .fv-data[aria-pressed='true'] {
+    background: #dc2626;
+}
+.fb-view.fv-solve,
+.fb-pick .fv-solve[aria-pressed='true'] {
+    background: #047857;
+}
+.fb-view.fv-chain,
+.fb-pick .fv-chain[aria-pressed='true'] {
+    background: #6d28d9;
+}
+.fb-form {
+    flex-direction: column;
+    gap: 6px;
+}
+.fb-pick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.fb-pick button {
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    color: var(--ink-2);
+}
+.fb-pick button[aria-pressed='true'] {
+    color: #fff;
+    border-color: transparent;
+}
+.fb-row {
+    display: flex;
+    gap: 6px;
+}
+.fb-row input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font: inherit;
+    font-size: 14px;
+}
+.fb-list li .fb-view {
+    margin-left: 2px;
+}
+.fb-counts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-top: 4px;
+    font-size: 13px;
+}
+.fb-counts b {
+    margin-right: 6px;
+}

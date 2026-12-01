@@ -3,8 +3,23 @@
 // 갤러리 워크: 각 조는 태블릿 하나에 우리 조 포스터를 띄워 두고, 다른 조를 돌며 자기 태블릿으로 피드백을 남김
 // 정리: 교사가 [조별 피드백 모아 보기]를 전자칠판에 띄우고, 조마다 받은 피드백으로 개선 방향을 말함
 
-const FEEDBACK_VIEWS = ['미적 완성도', '창의성', '문제 해결력']; // 피드백 관점 (점수 없이 참고만)
-const GAL = { modal: null, open: new Set(), board: null };
+// 피드백 관점 = 평가 기준표 '시각화와 소통' 상(3)을 세 가지로 나눈 것 (제작 · 피드백 · 평가가 같은 기준)
+const FEEDBACK_VIEWS = [
+    { key: 'data', label: '심각성의 근거', q: '우리 지도의 데이터(수치)로 심각성을 보여 주나요?' },
+    { key: 'solve', label: '해결 방안', q: '그 원인(서식지 상실·기온 상승)에 맞고, 우리가 실천할 수 있나요?' },
+    { key: 'chain', label: '인과 사슬', q: "설명에 '요인 → 기온·환경 변화 → 생물 영향'이 비약 없이 담겼나요?" },
+];
+// 저장 형식: '[관점 이름] 피드백' (따로 칸을 두지 않고 본문 앞에 붙임)
+function fbParse(body) {
+    const m = String(body || '').match(/^\[([^\]]+)\]\s*([\s\S]*)$/);
+    const v = m && FEEDBACK_VIEWS.find((x) => x.label === m[1]);
+    return v ? { view: v, text: m[2] } : { view: null, text: String(body || '') };
+}
+const fbViewChip = (v) => (v ? `<span class="fb-view fv-${v.key}">${esc(v.label)}</span>` : '');
+function fbViewsHtml({ compact = false } = {}) {
+    return `<ol class="fb-views${compact ? ' compact' : ''}">${FEEDBACK_VIEWS.map((v) => `<li>${fbViewChip(v)} ${esc(v.q)}</li>`).join('')}</ol>`;
+}
+const GAL = { modal: null, open: new Set(), board: null, view: new Map() }; // view: 포스터마다 고른 관점
 const feedbackReady = () => Array.isArray(APP.feedback);
 const feedbackOf = (posterId) => (APP.feedback || []).filter((f) => f.poster_id === posterId);
 
@@ -67,7 +82,7 @@ async function galleryRefresh() {
             ${progress}
             ${mineP && mineP.image_url ? '<button class="btn btn-small btn-violet" id="show-mine">📺 우리 조 포스터 띄우기</button>' : ''}</div>`;
     }
-    const tip = `<p class="fb-tip">💡 피드백 관점: ${FEEDBACK_VIEWS.join(' · ')} — 근거를 묻거나 대안을 제안하는 말로 남겨요. (예: “이 심각성은 어느 데이터에서 나왔나요?”, “그 해결 방안으로 기온 상승도 막을 수 있나요?”)</p>`;
+    const tip = `<div class="fb-tip"><b>💡 피드백 관점 (= 평가 기준)</b> 관점 하나를 고르고, 근거를 묻거나 대안을 제안하는 말로 남겨요.${fbViewsHtml({ compact: true })}</div>`;
     const cards = teams
         .map((team) => {
             const p = byTeam.get(team);
@@ -123,27 +138,57 @@ function feedbackBoxHtml(p, mineTeam, { all = false } = {}) {
     const open = all || GAL.open.has(p.id);
     const shown = open ? list : list.slice(-3);
     const canWrite = isTeacher() || (!mineTeam && APP.cls.myTeam);
-    const item = (f) => `<li><b>${esc(f.nickname || '이름 없음')}</b>${f.team ? `<span class="muted small"> ${f.team}조</span>` : ''} <span class="fb-body">${esc(f.body)}</span>${
+    const item = (f) => `<li><b>${esc(f.nickname || '이름 없음')}</b>${f.team ? `<span class="muted small"> ${f.team}조</span>` : ''} ${fbViewChip(fbParse(f.body).view)}<span class="fb-body">${esc(fbParse(f.body).text)}</span>${
         f.author_id === APP.user.id || isTeacher() ? `<button type="button" class="fb-del" data-fb-del="${f.id}" title="지우기">✕</button>` : ''
     }</li>`;
     return `<div class="fb-box">
         <p class="fb-head">💬 ${mineTeam ? '우리 조가 받은 피드백' : '피드백'} <b>${list.length}</b>${!all && list.length > 3 ? ` <button type="button" class="year-link" data-fb-more="${p.id}">${open ? '접기' : `모두 보기`}</button>` : ''}</p>
         ${shown.length ? `<ul class="fb-list">${shown.map(item).join('')}</ul>` : `<p class="muted small">${mineTeam ? '아직 받은 피드백이 없어요' : '첫 피드백을 남겨 보세요'}</p>`}
-        ${canWrite ? `<form class="fb-form" data-fb-form="${p.id}"><input data-fb-input="${p.id}" maxlength="300" placeholder="근거를 묻거나 대안을 제안해 보세요" aria-label="${p.team}조 포스터 피드백"><button class="btn btn-small btn-primary" type="submit">남기기</button></form>` : ''}
+        ${
+            canWrite
+                ? `<form class="fb-form" data-fb-form="${p.id}">
+                    <div class="fb-pick" role="group" aria-label="피드백 관점">${FEEDBACK_VIEWS.map((v) => `<button type="button" class="fv-${v.key}" data-fb-view="${v.key}" aria-pressed="${GAL.view.get(p.id) === v.key}" title="${esc(v.q)}">${esc(v.label)}</button>`).join('')}</div>
+                    <div class="fb-row"><input data-fb-input="${p.id}" maxlength="280" placeholder="${esc(fbPlaceholder(GAL.view.get(p.id)))}" aria-label="${p.team}조 포스터 피드백"><button class="btn btn-small btn-primary" type="submit">남기기</button></div>
+                </form>`
+                : ''
+        }
     </div>`;
 }
 
+// 관점마다 피드백 예시 (빈칸 안내)
+function fbPlaceholder(key) {
+    if (key === 'data') return '예: −17%라는 수치는 어느 화면에서 찾았나요?';
+    if (key === 'solve') return '예: 그 해결 방안으로 기온 상승도 막을 수 있나요?';
+    if (key === 'chain') return '예: 녹지 감소에서 생물이 사라지기까지 사이에 무엇이 바뀌었나요?';
+    return '먼저 위에서 피드백 관점을 골라요';
+}
+
 function bindFeedback(root, redraw) {
+    root.querySelectorAll('[data-fb-view]').forEach((b) =>
+        b.addEventListener('click', () => {
+            const form = b.closest('[data-fb-form]');
+            const id = Number(form.dataset.fbForm);
+            GAL.view.set(id, b.dataset.fbView);
+            form.querySelectorAll('[data-fb-view]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+            const inp = form.querySelector('input');
+            inp.placeholder = fbPlaceholder(b.dataset.fbView);
+            inp.focus();
+        })
+    );
     root.querySelectorAll('[data-fb-form]').forEach((form) =>
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
             const inp = form.querySelector('input');
             const text = inp.value.trim();
             if (!text) return;
-            const btn = form.querySelector('button');
+            const id = Number(form.dataset.fbForm);
+            const v = FEEDBACK_VIEWS.find((x) => x.key === GAL.view.get(id));
+            if (!v) return toast('어느 관점의 피드백인지 먼저 골라 주세요. (심각성의 근거 · 해결 방안 · 인과 사슬)', 'error');
+            const btn = form.querySelector('[type=submit]');
             btn.disabled = true;
             try {
-                await API.addFeedback(APP.cls.id, Number(form.dataset.fbForm), text);
+                await API.addFeedback(APP.cls.id, id, `[${v.label}] ${text}`);
+                GAL.view.delete(id);
                 inp.value = '';
                 APP.feedback = await API.feedback(APP.cls.id);
                 toast('피드백을 남겼어요.', 'ok');
@@ -187,14 +232,15 @@ function feedbackBoardRefresh() {
     if (!GAL.board || !el) return;
     const teams = Array.from({ length: APP.cls.team_count }, (_, i) => i + 1);
     const byTeam = new Map(APP.posters.map((p) => [p.team, p]));
-    el.innerHTML = `<p class="muted">조마다 받은 피드백 가운데 하나를 골라, 포스터를 어떻게 고칠지 한 문장으로 말해 봐요.</p><div class="fb-board">${teams
+    el.innerHTML = `<p class="muted">조마다 받은 피드백 가운데 하나를 골라, 포스터를 어떻게 고칠지 한 문장으로 말해 봐요. 피드백이 적은 관점은 우리 조가 다시 살펴볼 곳이에요.</p>${fbViewsHtml()}<div class="fb-board">${teams
         .map((t) => {
             const p = byTeam.get(t);
             if (!p) return `<section class="fb-team"><h3>${t}조</h3><p class="muted">포스터가 없어요</p></section>`;
             const list = feedbackOf(p.id);
             return `<section class="fb-team">
-                <div class="fb-team-head">${p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : ''}<div><h3>${t}조${p.title ? ` · ${esc(p.title)}` : ''}</h3>${p.headline ? `<p class="poster-headline">${esc(p.headline)}</p>` : ''}<span class="muted small">피드백 ${list.length}개</span></div></div>
-                ${list.length ? `<ul class="fb-list big">${list.map((f) => `<li><b>${esc(f.nickname || '이름 없음')}</b>${f.team ? `<span class="muted small"> ${f.team}조</span>` : ''} <span class="fb-body">${esc(f.body)}</span></li>`).join('')}</ul>` : '<p class="muted">아직 받은 피드백이 없어요</p>'}
+                <div class="fb-team-head">${p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : ''}<div><h3>${t}조${p.title ? ` · ${esc(p.title)}` : ''}</h3>${p.headline ? `<p class="poster-headline">${esc(p.headline)}</p>` : ''}<span class="muted small">피드백 ${list.length}개</span>
+                    <div class="fb-counts">${FEEDBACK_VIEWS.map((v) => `${fbViewChip(v)}<b>${list.filter((f) => fbParse(f.body).view === v).length}</b>`).join(' ')}</div></div></div>
+                ${list.length ? `<ul class="fb-list big">${list.map((f) => `<li><b>${esc(f.nickname || '이름 없음')}</b>${f.team ? `<span class="muted small"> ${f.team}조</span>` : ''} ${fbViewChip(fbParse(f.body).view)}<span class="fb-body">${esc(fbParse(f.body).text)}</span></li>`).join('')}</ul>` : '<p class="muted">아직 받은 피드백이 없어요</p>'}
             </section>`;
         })
         .join('')}</div>`;
@@ -207,6 +253,7 @@ function openPosterEditor(team) {
         title: `✏️ ${team}조 포스터`,
         size: 'wide',
         body: `<form class="form poster-form" id="poster-form">
+            <div class="fb-tip"><b>✅ 올리기 전에 확인해요 — 평가 기준이자 갤러리 워크의 피드백 관점</b>${fbViewsHtml({ compact: true })}</div>
             <div class="poster-preview" id="poster-preview">${old && old.image_url ? `<img src="${esc(old.image_url)}" alt="">` : '<span class="muted">생성형 AI로 만든 포스터 그림을 골라 주세요</span>'}</div>
             <label>포스터 그림 (png·jpg, 10MB까지)<input type="file" name="file" accept="image/png,image/jpeg,image/webp,image/gif" ${old ? '' : 'required'}></label>
             <label>조 이름<input name="title" maxlength="40" value="${esc(old ? old.title : '')}" placeholder="예: 지구지킴이"></label>

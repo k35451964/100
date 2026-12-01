@@ -4,7 +4,7 @@
 // ⚠️ 생물 기록·키워드·포스터·별점은 모두 가짜(예시)입니다.
 
 const DemoAPI = (() => {
-    const STORE_KEY = 'hb100_demo_v5'; // 예시 데이터 형식이 바뀌면 숫자를 올림
+    const STORE_KEY = 'hb100_demo_v6'; // 예시 데이터 형식이 바뀌면 숫자를 올림
     const USER_KEY = 'hb100_demo_user';
     const CENTER = { lat: 35.8906, lon: 128.6121 }; // 예시 캠퍼스
     const listeners = new Set();
@@ -135,10 +135,10 @@ const DemoAPI = (() => {
         const at = new Date().toISOString();
         const f = (id, posterTeam, i, body) => ({ id, poster_id: posterTeam, classroom_id: 1, author_id: STUDENTS[i].id, nickname: STUDENTS[i].nickname, team: STUDENTS[i].team, body, created_at: at });
         return [
-            f(501, 1, 1, '녹지가 줄어든 숫자가 잘 보여서 심각성이 바로 이해돼요.'),
-            f(502, 1, 7, '해결 방안이 열섬에는 맞는데 온실가스에도 효과가 있을지 궁금해요.'),
-            f(503, 3, 3, '+7℃라는 숫자는 어디에서 나왔나요? 우리 지도에서는 +6.5℃였어요.'),
-            f(504, 4, 0, '시설 자리 밖에서 사라진 생물을 짚은 게 좋았어요.'),
+            f(501, 1, 1, '[심각성의 근거] 녹지가 줄어든 숫자가 잘 보여서 심각성이 바로 이해돼요.'),
+            f(502, 1, 7, '[해결 방안] 해결 방안이 열섬에는 맞는데 온실가스에도 효과가 있을지 궁금해요.'),
+            f(503, 3, 3, '[심각성의 근거] +7℃라는 숫자는 어디에서 나왔나요? 우리 지도에서는 +6.5℃였어요.'),
+            f(504, 4, 0, '[인과 사슬] 시설 자리 밖에서 사라진 생물을 더위와 이은 게 좋았어요.'),
         ];
     }
 
