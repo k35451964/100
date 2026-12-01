@@ -397,7 +397,7 @@ function headerHtml() {
         <div class="class-name">🏫 ${esc(c.name)}</div>
         <div class="class-who">${who}</div>
         <div class="class-actions">
-            ${isTeacher() ? '<button class="btn btn-small btn-primary" data-act="teacher">⚙️ 관리</button>' : ''}
+            ${isTeacher() ? '<button class="btn btn-small btn-primary" data-act="teacher">⚙️ 관리</button><button class="btn btn-small" data-act="timer" title="타이머">⏱️</button>' : ''}
             <button class="btn btn-small" data-act="lobby" title="학반 바꾸기">🏠</button>
         </div>
     </div>`;
@@ -413,6 +413,7 @@ function bindHeader() {
     el.querySelectorAll('[data-act]').forEach((b) =>
         b.addEventListener('click', () => {
             if (b.dataset.act === 'teacher') openTeacherPanel();
+            if (b.dataset.act === 'timer') openTimerSetup();
             if (b.dataset.act === 'lobby') showLobby();
         })
     );
