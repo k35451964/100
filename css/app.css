@@ -3225,7 +3225,7 @@ button.alert-card.active {
         border-radius: 18px;
         flex-wrap: wrap;
     }
-    .timeline input[type='range'] {
+    .timeline .tl-track {
         order: 5;
         flex-basis: 100%;
     }
@@ -3607,4 +3607,79 @@ button.alert-card.active {
     .lanes {
         grid-template-columns: 1fr;
     }
+}
+
+/* 연도 막대: 직접 그림 (휴대폰 크롬에서 끝 해(2090년)인데 손잡이가 끝까지 가지 않던 문제) */
+.tl-track {
+    flex: 1;
+    min-width: 80px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+.timeline .tl-track input[type='range'] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 26px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+    cursor: pointer;
+    --thumb: 22px;
+}
+.timeline .tl-track input[type='range']:focus-visible {
+    outline: 2px solid var(--hot-2);
+    outline-offset: 2px;
+    border-radius: 999px;
+}
+.timeline .tl-track input[type='range']::-webkit-slider-runnable-track {
+    height: 8px;
+    border-radius: 999px;
+    background: linear-gradient(
+        to right,
+        var(--hot-2) calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--f, 1)),
+        #d1d5db calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--f, 1))
+    );
+}
+.timeline .tl-track input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: var(--thumb);
+    height: var(--thumb);
+    margin-top: calc((8px - var(--thumb)) / 2);
+    border-radius: 50%;
+    background: var(--hot-2);
+    border: 3px solid #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.timeline .tl-track input[type='range']::-moz-range-track {
+    height: 8px;
+    border-radius: 999px;
+    background: #d1d5db;
+}
+.timeline .tl-track input[type='range']::-moz-range-progress {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--hot-2);
+}
+.timeline .tl-track input[type='range']::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--hot-2);
+    border: 3px solid #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.tl-ends {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 2px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-3);
+    line-height: 1;
 }

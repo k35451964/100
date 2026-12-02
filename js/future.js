@@ -51,7 +51,7 @@ async function showMapScreen() {
                 <div class="timeline" id="timeline" hidden>
                     <button type="button" class="tl-play" id="tl-play" title="연도 넘기며 보기">▶</button>
                     <b class="tl-year" id="tl-year"></b>
-                    <input type="range" id="tl-range" min="${TIMELINE.start}" max="${TIMELINE.end}" step="1" aria-label="연도">
+                    <span class="tl-track"><input type="range" id="tl-range" min="${TIMELINE.start}" max="${TIMELINE.end}" step="1" aria-label="연도"><span class="tl-ends"><span>${TIMELINE.start}</span><span>${TIMELINE.end}</span></span></span>
                     <span class="tl-temp" id="tl-temp"></span>
                 </div>
                 <div class="map-legend" id="map-legend"></div>
@@ -409,7 +409,9 @@ function renderTimeline() {
     const w = warmingAt(y, APP.future.env.heatIsland);
     const L = LOCAL_CLIMATE;
     const hot = Math.round(L.hotDaysNow + ((L.hotDaysFuture - L.hotDaysNow) * climateAt(y)) / SCENARIO.dT);
-    $('tl-range').value = String(y);
+    const range = $('tl-range');
+    range.value = String(y);
+    range.style.setProperty('--f', String((y - TIMELINE.start) / (TIMELINE.end - TIMELINE.start))); // 칠한 부분 = 지금 연도까지 (0~1)
     $('tl-year').textContent = `${y}년`;
     $('tl-temp').innerHTML = `🌡️ <b>+${w.toFixed(1)}℃</b> <small>폭염일 약 ${hot}일</small>`;
 }
