@@ -19,6 +19,12 @@ const CHAIN_CELLS = [
     ['effect', 'effectBasis', '③ 생물 영향', '그래서 우리 지도의 생물은 어떻게 됐나요?', '예: 그 자리의 소나무 기록이 사라졌다', '근거: 증거 생물 (예: 비교 화면의 사라진 종)'],
 ];
 
+// 조 대표 사슬을 묶는 세 갈래 (지도안 2차시 '예측 결과 확인 및 질의응답'의 정리). 사슬을 쓴 학생이 맡은 요인으로 나눔
+const CHAIN_LANES = [
+    { key: 'habitat', icon: '🏗️', label: '서식지 상실', desc: '시설이 들어선 자리의 생물, 녹지 감소', factors: ['green', 'impervious'] },
+    { key: 'local', icon: '🔥', label: '기온 상승(지역)', desc: '우리 학교 도시 열섬', factors: ['heat'] },
+    { key: 'global', icon: '🌍', label: '기온 상승(지구)', desc: '온실가스로 지구 전체 기온 상승', factors: ['emitters', 'global'] },
+];
 const notesReady = () => Array.isArray(APP.notes);
 const myNote = () => (APP.notes || []).find((n) => n.user_id === APP.user.id) || null;
 const teamNotes = (team) => (APP.notes || []).filter((n) => n.team === team);
@@ -237,10 +243,10 @@ function noteBoardByFactor() {
         <span class="muted small">지역(녹지·아스팔트·열섬) ↔ 지구(온실가스) 두 갈래로 정리해요</span></div><div class="factor-board">${cols}</div>`;
 }
 
-function chainHtml(n, { big = false } = {}) {
+function chainHtml(n, { big = false, stack = false } = {}) {
     const c = chainOf(n);
-    return `<div class="chain-view${big ? ' big' : ''}">${CHAIN_CELLS.map(
-        ([k, b, label], i) => `${i ? '<span class="chain-arrow" aria-hidden="true">→</span>' : ''}<div class="chain-v-cell${String(c[k] || '').trim() ? '' : ' empty'}">
+    return `<div class="chain-view${big ? ' big' : ''}${stack ? ' stack' : ''}">${CHAIN_CELLS.map(
+        ([k, b, label], i) => `${i ? `<span class="chain-arrow" aria-hidden="true">${stack ? '↓' : '→'}</span>` : ''}<div class="chain-v-cell${String(c[k] || '').trim() ? '' : ' empty'}">
             <span class="cv-label">${label}</span><span class="cv-text">${c[k] ? esc(c[k]) : '—'}</span>${c[b] ? `<span class="cv-basis">📎 ${esc(c[b])}</span>` : `<span class="cv-basis warn">근거 없음</span>`}</div>`
     ).join('')}</div>`;
 }
@@ -263,19 +269,27 @@ function myTeamChainsHtml() {
         ${list.length ? list.map((n) => chainCard(n, team, true)).join('') : '<p class="muted small">저장한 사슬이 여기에 모여요.</p>'}</section>`;
 }
 
-// 교사: 조별 인과 사슬 (실시간 작성 현황 / 대표 사슬만 크게)
+// 교사: 조별 인과 사슬 (실시간 작성 현황 / 조 대표 사슬 세 갈래 정리)
 function chainBoardByTeam() {
     const teams = Array.from({ length: APP.cls.team_count }, (_, i) => i + 1);
     const head = `<div class="row between board-head"><h3>🔗 조별 인과 사슬</h3>
-        <label class="switch"><input type="checkbox" id="rep-only" ${NOTES.repOnly ? 'checked' : ''}> 조 대표 사슬만 크게</label></div>`;
+        <label class="switch"><input type="checkbox" id="rep-only" ${NOTES.repOnly ? 'checked' : ''}> 조 대표 사슬을 세 갈래로 정리</label></div>`;
     if (NOTES.repOnly) {
-        return `${head}${teams
-            .map((t) => {
-                const uid = repOf(t);
-                const n = uid && (APP.notes || []).find((x) => x.user_id === uid);
-                return `<section class="rep-row"><h4>${t}조 ${n ? `<span class="muted small">${esc(n.nickname)}</span> ${factorChip(n.factor)}` : ''}</h4>${n ? chainHtml(n, { big: true }) : '<p class="muted">아직 대표 사슬을 고르지 않았어요</p>'}</section>`;
-            })
-            .join('')}`;
+        // 2차시 예측 결과 확인: 조 대표 사슬을 '서식지 상실', '기온 상승(지역)', '기온 상승(지구)' 세 갈래로 묶어 정리
+        const reps = teams.map((t) => {
+            const uid = repOf(t);
+            return { t, n: uid ? (APP.notes || []).find((x) => x.user_id === uid) : null };
+        });
+        const lane = (keys) => reps.filter((r) => r.n && keys.includes(r.n.factor));
+        const card = (r) => `<article class="lane-card"><h5>${r.t}조 <span class="muted small">${esc(r.n.nickname)}</span> ${factorChip(r.n.factor)}</h5>${chainHtml(r.n, { stack: true })}</article>`;
+        const lanes = CHAIN_LANES.map(
+            (l) => `<section class="lane lane-${l.key}"><h4>${l.icon} ${l.label}</h4><p class="muted small">${l.desc}</p>${lane(l.factors).map(card).join('') || '<p class="muted small">아직 없어요</p>'}</section>`
+        ).join('');
+        const other = reps.filter((r) => r.n && !CHAIN_LANES.some((l) => l.factors.includes(r.n.factor)));
+        const none = reps.filter((r) => !r.n).map((r) => `${r.t}조`);
+        return `${head}<div class="lanes">${lanes}</div>
+            ${other.length ? `<section class="lane lane-other"><h4>🔎 그 밖의 사슬</h4>${other.map(card).join('')}</section>` : ''}
+            ${none.length ? `<p class="muted small">아직 대표 사슬을 고르지 않은 조: ${none.join(', ')}</p>` : ''}`;
     }
     return `${head}${teams
         .map((t) => {

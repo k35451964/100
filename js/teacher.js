@@ -69,8 +69,8 @@ async function renderTeacherPanel() {
                 <div class="tp-card">
                     <h3>수업 단계</h3>
                     <div class="seg big" id="mode-seg">
-                        <button data-mode="1" aria-pressed="${c.mode === 1}">키워드 화면<br><small>1차시 동기 유발: 키워드 쓰기만 보임</small></button>
-                        <button data-mode="2" aria-pressed="${c.mode === 2}">지도 화면<br><small>예측·미래 보기·조사·인과 사슬·발표</small></button>
+                        <button data-mode="1" aria-pressed="${c.mode === 1}">키워드 화면<br><small>1차시 동기 유발</small></button>
+                        <button data-mode="2" aria-pressed="${c.mode === 2}">지도 화면<br><small>예측부터 발표까지</small></button>
                     </div>
                     <p class="muted small">바꾸면 학생 화면도 바로 바뀌어요. 1차시 키워드를 다 모으면 지도 화면으로 바꿔 예측을 시작해요.</p>
                 </div>

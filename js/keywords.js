@@ -17,7 +17,6 @@ function showKeywordScreen() {
                     ? `<div class="hud-tr join-code-card">
                         <button type="button" class="qr-mini" id="qr-mini" title="QR 크게 보기">${qrSvg(joinUrl(APP.cls.code))}</button>
                         <div class="join-code-text">참여 코드<b>${esc(APP.cls.code)}</b><span class="muted small" id="kw-count"></span></div>
-                        <button type="button" class="btn btn-small btn-green" id="btn-today">🗺️ 오늘의 생태지도</button>
                     </div>`
                     : ''
             }
@@ -30,7 +29,6 @@ function showKeywordScreen() {
                 </form>
                 <div class="kw-foot">
                     <span>🙈 이름 없이 올라가요 · 여러 개 써도 돼요</span>
-                    <a class="btn btn-small btn-green" href="${TEACHITAKA_URL}" target="_blank" rel="noopener">🌿 티치타카 생태지도 열기</a>
                 </div>
             </div>
         </div>`;
@@ -39,7 +37,6 @@ function showKeywordScreen() {
     if (teacher) {
         $('qr-mini').addEventListener('click', openJoinQr);
         fillQrWhenReady('qr-mini', APP.cls.code);
-        $('btn-today').addEventListener('click', openTodayMap);
     }
     fitKwLayout();
     renderBubbles();
@@ -270,7 +267,7 @@ function openJoinQr() {
         });
 }
 
-// ===== 오늘의 생태지도 (1차시 정리: 돌아보기) =====
+// ===== 오늘의 생태지도 (지금은 화면에 버튼 없음: 지도안에서 빠진 1차시 야외 탐사용) =====
 async function openTodayMap() {
     const m = openModal({
         title: '🗺️ 오늘 모인 우리 학교 생태지도',

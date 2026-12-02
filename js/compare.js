@@ -21,6 +21,7 @@ async function openCompare() {
             <div class="stat"><span>사라진 종</span><b>${c.gone}<small>종</small></b></div>
             <div class="stat"><span>새로 온 종</span><b>${c.newcomers}<small>종</small></b></div>
         </div>
+        <details class="cmp-more refs-more"><summary>📚 참고 자료 — 예측 보고서와 자료의 요약 · 원문 링크</summary><p class="muted small">요약을 먼저 읽고, 더 알고 싶으면 원문을 열어 직접 확인하세요.</p><div id="ref-list"></div></details>
         <section class="cmp-sec">
             <h3>두 생태지도</h3>
             <div class="mini-maps">
@@ -41,7 +42,6 @@ async function openCompare() {
             <div class="tabs-row" id="list-tabs"></div>
             <div class="species-grid" id="species-grid"></div>
         </section>
-        <details class="cmp-more refs-more"><summary>📚 참고 자료 — 예측 보고서와 자료의 요약 · 원문 링크</summary><p class="muted small">요약을 먼저 읽고, 더 알고 싶으면 원문을 열어 직접 확인하세요.</p><div id="ref-list"></div></details>
         <details class="cmp-more"><summary>🏘️ 우리 동네 환경은 어떻게 바뀌었을까?</summary><div id="env-table"></div></details>
         <details class="cmp-more"><summary>🌸 봄꽃은 언제 필까?</summary><div id="pheno-table"></div></details>
         <details class="cmp-more"><summary>🧮 이 시뮬레이션은 이렇게 계산했어요</summary><div id="source-list"></div></details>`,

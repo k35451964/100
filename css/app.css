@@ -3537,3 +3537,74 @@ button.alert-card.active {
         height: 34px;
     }
 }
+
+/* 관리 창 수업 단계 버튼: 칸 안에서 줄바꿈 (넘침 방지) */
+.seg.big {
+    display: flex;
+    width: 100%;
+}
+.seg.big button {
+    flex: 1;
+    min-width: 0;
+    white-space: normal;
+    padding: 12px 10px;
+}
+
+/* 조 대표 사슬 세 갈래 정리 */
+.lanes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+}
+.lane {
+    padding: 12px;
+    border-radius: 16px;
+    background: var(--surface-2);
+    display: grid;
+    gap: 8px;
+    align-content: start;
+}
+.lane h4 {
+    margin: 0;
+    font-size: 20px;
+}
+.lane > p {
+    margin: 0;
+}
+.lane-habitat {
+    background: #f1f5f9;
+}
+.lane-local {
+    background: #fff7ed;
+}
+.lane-global {
+    background: #fef2f2;
+}
+.lane-other {
+    margin-top: 12px;
+}
+.lane-card {
+    padding: 10px;
+    border-radius: 12px;
+    background: #fff;
+}
+.lane-card h5 {
+    margin: 0 0 6px;
+    font-size: 16px;
+}
+.chain-view.stack {
+    grid-template-columns: 1fr;
+}
+.chain-view.stack .chain-arrow {
+    justify-self: center;
+    font-size: 18px;
+    line-height: 1;
+}
+.chain-view.stack .chain-v-cell {
+    font-size: 15px;
+}
+@media (max-width: 900px) {
+    .lanes {
+        grid-template-columns: 1fr;
+    }
+}
